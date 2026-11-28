@@ -90,6 +90,12 @@ If the user specifies a language for the plan, use it for the plan. Keep project
 identifiers and code unchanged. If a tool error is shown in another language, explain it in the user's language.
 '''
 
+# Every runtime's per-turn context repeats how to discover commands. It must
+# say what SYSTEM says: one capabilities call, not --help for each command,
+# or the turn opens with a probe per command group.
+CLI_DISCOVERY = ('Run opendirector capabilities once to discover OpenDirector commands and their required fields; '
+                 'inspect one field with opendirector COMMAND --help-field payload only when its shape is unclear. '
+                 'Use opendirector for project changes.\n')
 SUGGESTED_REPLIES = (
     'When there are useful next steps, finish the reply with 3 to 5 distinct suggestions the user '
     'could send verbatim. Use single-line plain-text phrases in the language of the user, '
