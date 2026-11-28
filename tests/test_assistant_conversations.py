@@ -958,3 +958,49 @@ def test_background_turn_keeps_write_session_and_checks_revisions(assistant, mon
     with store.transaction() as db:
         assert db.execute('SELECT 1 FROM sessions WHERE id=?',
                           (store.agent_session_key(run_session),)).fetchone() is None
+
+
+def previous_fold(events):
+    """How a turn folded tool events before they were indexed by call ID."""
+    activities, text = [], ''
+    for event in events:
+        if event['type'] == 'delta':
+            text += event['text']
+        if event['type'] != 'tool':
+            continue
+        previous = next((item for item in activities if item['id'] == event['id']), None)
+        activity = {**{key: value for key, value in event.items() if key not in {'type', 'timing'}},
+                    'textOffset': previous['textOffset'] if previous else len(text)}
+        if previous is None:
+            activities.append(activity)
+        else:
+            activities[activities.index(previous)] = activity
+    return activities
+
+
+@pytest.mark.parametrize('calls', [3, 2500])
+def test_tool_records_keep_order_status_and_first_offset_across_many_events(assistant, monkeypatch, calls):
+    client, path, _ = assistant
+    events = [{'type': 'delta', 'text': 'Start. '}]
+    for index in range(calls):
+        identity = f'cli:{index}'
+        events.append({'type': 'tool', 'id': identity, 'name': 'opendirector job wait', 'status': 'running',
+                       'timing': {'spawn': 0.1}})
+        if index % 2:
+            events.append({'type': 'delta', 'text': f'{index} '})
+        if index >= 1:
+            # Interleave: finish the previous call after the next one started.
+            events.append({'type': 'tool', 'id': f'cli:{index - 1}', 'name': 'opendirector job wait',
+                           'status': 'failed' if index % 7 == 0 else 'complete', 'result': str(index)})
+    events.append({'type': 'tool', 'id': f'cli:{calls - 1}', 'name': 'opendirector job wait', 'status': 'complete'})
+    events.append({'type': 'tool', 'id': 'cli:0', 'name': 'opendirector job wait', 'status': 'complete', 'result': 'again'})
+
+    async def stream(self, run):
+        for event in events:
+            yield event
+    monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
+    cid = client.get(path).json()['conversationId']
+    saved = frames(send(client, path, cid, 'Wait'))[-1]['conversation']['messages'][-1]
+    assert saved['tools'] == previous_fold(events)
+    assert [item['id'] for item in saved['tools']] == [f'cli:{index}' for index in range(calls)]
+    assert all('timing' not in item for item in saved['tools'])
