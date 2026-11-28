@@ -138,6 +138,8 @@ def reconcile(records):
         'jobStatusQueries': len(queries),
         'jobStatuses': {str(key): value for key, value in sorted(statuses.items(), key=lambda item: -item[1])},
         'completeWhileUnfinished': sum(value for key, value in statuses.items() if key not in TERMINAL),
+        # Newer traces record what each wait observed; older ones have no such field.
+        'recordedWaits': waits(tools),
         'distinctResponses': distinct,
         'repeatedResponses': len(queries) - distinct,
         'jobStatusResultBytes': result_bytes,
@@ -146,6 +148,16 @@ def reconcile(records):
         'jobs': jobs,
         'estimate': estimate(len(queries), distinct, labels.get('deliveryProjectRead', 0)),
     }
+
+
+def waits(tools):
+    """Complete wait records by whether the wait they report had settled."""
+    counted = {'settled': 0, 'unsettled': 0}
+    for record in tools:
+        outcome = record.get('waitOutcome')
+        if record.get('status') == 'complete' and isinstance(outcome, dict):
+            counted['settled' if outcome.get('settled') is True else 'unsettled'] += 1
+    return counted
 
 
 def estimate(queries, distinct, delivery_reads):
@@ -182,7 +194,7 @@ def main(argv=None):
         print(json.dumps(numbers, ensure_ascii=False, indent=2))
     else:
         for key in ('records', 'cliAttempts', 'cliFailures', 'jobStatusQueries', 'jobStatuses',
-                    'completeWhileUnfinished', 'distinctResponses', 'repeatedResponses',
+                    'completeWhileUnfinished', 'recordedWaits', 'distinctResponses', 'repeatedResponses',
                     'jobStatusResultBytes', 'deliveryProjectReads', 'completedCliLabels', 'estimate'):
             print(f'{key}: {numbers[key]}')
     if options.check_published:

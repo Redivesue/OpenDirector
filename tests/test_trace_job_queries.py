@@ -66,6 +66,15 @@ def test_reconciliation_counts_follow_the_published_rules():
     assert numbers['estimate']['snapshotCopiesAfterLowerBound'] == 5
 
 
+def test_recorded_wait_outcomes_separate_settled_from_timed_out_windows():
+    status = {'type': 'job.status'}
+    records = [dict(tool('complete', arguments=status, result='{}'), waitOutcome={'kind': 'job.status', 'settled': False}),
+               dict(tool('complete', arguments=status, result='{}'), waitOutcome={'kind': 'job.status', 'settled': True}),
+               dict(tool('failed', arguments=status), waitOutcome={'kind': 'job.status', 'settled': False})]
+    assert trace.reconcile(records)['recordedWaits'] == {'settled': 1, 'unsettled': 1}
+    assert trace.reconcile(synthetic())['recordedWaits'] == {'settled': 0, 'unsettled': 0}
+
+
 def test_archive_is_read_in_memory_and_checked_against_its_digest(tmp_path):
     archive = tmp_path / 'trace.zip'
     with zipfile.ZipFile(archive, 'w') as stream:
