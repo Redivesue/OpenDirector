@@ -394,6 +394,32 @@ class CommitLog:
                     raise
                 path, manifest = current
 
+    def snapshot_if_changed(self, project_id, known_head):
+        """The head commit and its snapshot, copied only when the head moved.
+
+        A wait polls the same project every half second, and deep-copying the
+        whole snapshot on every tick cost CPU and the GIL while nothing had
+        changed. This follows snapshot() step for step (published manifest,
+        head validation, retry after a concurrent rename), so locking, journal
+        recovery and a corrupt head are handled exactly as there, and the head
+        and snapshot it returns always come from the same record. A commit
+        always publishes a new head, so an unchanged head means an unchanged
+        snapshot.
+        """
+        path, manifest = self._published_manifest(project_id)
+        while True:
+            try:
+                record, _ = self._current_record(None, project_id, path, manifest)
+                head = record.command.commandId
+                if head == known_head:
+                    return head, None
+                return head, record.snapshot.model_copy(deep=True)
+            except (OSError, ProjectError):
+                current = self._published_manifest(project_id)
+                if current == (path, manifest):
+                    raise
+                path, manifest = current
+
     def head(self, project_id):
         """The current head commit, cheap enough to gate content-addressed caches.
 
