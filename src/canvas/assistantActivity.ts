@@ -35,6 +35,24 @@ export function toolLabel(
   return typeof operation === "string" ? `${name} ${operation}` : name;
 }
 
+/** How a record reads in the execution history. */
+export type ToolDisplayStatus = ChatTool["status"] | "unsettled";
+
+/**
+ * A job or canvas wait that returned before its jobs finished is a successful
+ * call, so its status is complete, but it is not finished work. waitOutcome
+ * records what the wait observed; only those windows read as unsettled.
+ */
+export function toolDisplayStatus(tool: ChatTool): ToolDisplayStatus {
+  return tool.status === "complete" && tool.waitOutcome?.settled === false ? "unsettled" : tool.status;
+}
+
+export function toolCounts(tools: readonly ChatTool[]): Record<ToolDisplayStatus, number> {
+  const counts: Record<ToolDisplayStatus, number> = { running: 0, complete: 0, unsettled: 0, failed: 0, interrupted: 0 };
+  for (const tool of tools) counts[toolDisplayStatus(tool)] += 1;
+  return counts;
+}
+
 export type ReplyPart =
   | { type: "text"; id: string; text: string }
   | { type: "tools"; id: string; tools: ChatTool[] };
