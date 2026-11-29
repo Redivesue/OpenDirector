@@ -634,7 +634,8 @@
                   "claude",
                   "jiuwenswarm",
                   "deepseek",
-                  "pi"
+                  "pi",
+                  "antigravity"
                 ],
                 "type": "string"
               },
@@ -18913,7 +18914,8 @@
                   "claude",
                   "jiuwenswarm",
                   "deepseek",
-                  "pi"
+                  "pi",
+                  "antigravity"
                 ],
                 "type": "string"
               },
