@@ -74,7 +74,7 @@ step(2, 'tool', 'ACTIVE', tool_name='run_command', tool_info={'name': 'run_comma
 step(2, 'tool', 'DONE', tool_name='run_command', tool_info={'name': 'run_command', 'parameters': {'CommandLine': 'opendirector project show'}, 'output': '{}'})
 step(3, 'agent_response', 'ACTIVE', text_delta='It has ')
 step(3, 'agent_response', 'DONE', text_delta='two nodes.')
-result(response='It has two nodes.' if mode != 'longer' else 'It has two nodes. Done.')
+result(response={'longer': 'It has two nodes. Done.', 'revised': 'The project has three nodes.'}.get(mode, 'It has two nodes.'))
 '''
 
 
@@ -111,7 +111,13 @@ def collect(context):
 
 
 def body(events):
-    return ''.join(event['text'] for event in events if event['type'] == 'delta')
+    text = ''
+    for event in events:
+        if event['type'] == 'delta':
+            text += event['text']
+        elif event['type'] == 'replace':
+            text = event['text']
+    return text
 
 
 def test_parse_models_skips_progress_line():
@@ -204,6 +210,16 @@ def test_turn_sends_stream_json_and_reconciles_result(cli, tmp_path):
 def test_result_fills_text_the_stream_did_not_show(cli, tmp_path, monkeypatch, mode, expected):
     monkeypatch.setenv('AGY_TEST', mode)
     assert body(collect(run(tmp_path))) == expected
+
+
+def test_a_revised_final_response_replaces_the_streamed_draft(cli, tmp_path, monkeypatch):
+    monkeypatch.setenv('AGY_TEST', 'revised')
+    events = collect(run(tmp_path))
+    streamed = ''.join(event['text'] for event in events if event['type'] == 'delta')
+    assert streamed == 'Checking the project.\n\nIt has two nodes.'
+    assert [event for event in events if event['type'] == 'replace'] == [
+        {'type': 'replace', 'text': 'The project has three nodes.'}]
+    assert body(events) == 'The project has three nodes.'
 
 
 @pytest.mark.parametrize(('mode', 'status', 'code'), [

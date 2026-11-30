@@ -104,7 +104,10 @@ def events(raw: dict, state: dict) -> list[dict]:
         if base and response.startswith(base):
             rest = response[len(base):]
             return [{'type': 'delta', 'text': rest}] if rest.strip() else []
-    return []
+    if response.strip() in (last.strip(), shown.strip()):
+        return []
+    state['shown'] = response
+    return [{'type': 'replace', 'text': response}]
 
 
 def parse_models(output: str) -> list[dict]:

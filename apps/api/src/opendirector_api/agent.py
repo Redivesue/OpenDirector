@@ -789,6 +789,8 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
                         if inherited:
                             sources.update({source['id']: source for source in inherited})
                             chain.events.put({'type': 'sources', 'sources': inherited})
+                    if event['type'] == 'replace':
+                        text = event['text']
                     if event['type'] == 'sources':
                         for source in event['sources']:
                             sources.setdefault(source['id'], source)

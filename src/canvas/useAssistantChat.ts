@@ -6,6 +6,7 @@ import {
   attachChat,
   ChatTurnEnded,
   type ChatEvent,
+  streamedText,
   conversation,
   conversations,
   activateConversation,
@@ -542,13 +543,13 @@ export function useAssistantChat(
                   : message,
               ),
             }));
-          } else if (event.type === "delta") {
+          } else if (event.type === "delta" || event.type === "replace") {
             setThinkingNow(false);
             setValue((previous) => ({
               ...previous,
               messages: previous.messages.map((message) =>
                 message.id === assistantId
-                  ? { ...message, text: message.text + event.text }
+                  ? { ...message, text: streamedText(message.text, event) }
                   : message,
               ),
             }));
