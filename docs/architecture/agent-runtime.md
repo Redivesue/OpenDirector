@@ -102,7 +102,7 @@ English summary: a Job created by an Agent `generation.submit` records `agentRun
 | JiuwenSwarm | 明确允许 skill_tool、list_skill、read_file、bash 和业务 CLI |
 | DeepSeek Harness | 沿用原生工具与权限；Skill 限于本轮快照，业务操作通过 Shell 调用 opendirector，未承接的审批不自动批准 |
 | Pi | `--approve --tools read,bash,write,edit`：只读、Shell 和文件编辑；Skill 与 `AGENTS.md` 由原生加载器从本轮目录读取，业务操作通过 Shell 调用 opendirector |
-| Antigravity | `--settings` 仅本次生效：允许 `command(*)`、`read_file(*)` 和写入本轮执行目录，拒绝 `execute_url(*)`、`download_url(*)`；其余需审批的动作在 headless 模式下自动拒绝，不使用 `--dangerously-skip-permissions`。Skill 由原生加载器从本轮目录的 `.agents/skills` 读取，业务操作通过 Shell 调用 opendirector |
+| Antigravity | `--settings` 仅本次生效：固定 `agentMode` 为默认模式、开启终端沙箱并使用 `proceed-in-sandbox`，命令在沙箱内自动运行；沙箱会拦截 opendirector 连接本地应用的 socket，因此只允许 `command(opendirector)` 在沙箱外运行。另允许 `read_file(*)` 和写入本轮执行目录，拒绝 `execute_url(*)`、`download_url(*)`；其他命令申请离开沙箱或其余需审批的动作在 headless 模式下自动拒绝，不使用 `--dangerously-skip-permissions`。用户全局设置可能启用 auto 模式（v1.5.7 起默认），该模式会自行判断沙箱外命令，所以按次固定模式。Skill 由原生加载器从本轮目录的 `.agents/skills` 读取，业务操作通过 Shell 调用 opendirector |
 
 工具允许列表与操作系统沙箱提供不同约束。业务工具独立校验工程范围和输入；原生文件访问权限不授予直接改写工程存储的业务权限。
 

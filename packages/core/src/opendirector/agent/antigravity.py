@@ -13,6 +13,8 @@ APPENDIX = (
     'Video creation work belongs to the OpenDirector project: change it only through the '
     'opendirector command on PATH, never by editing project storage directly or with built-in '
     'image generation. Pass --operation-id to every command that changes project content.\n'
+    'Other commands run in the terminal sandbox. Run opendirector commands outside it, because '
+    'they connect to the running OpenDirector app; only opendirector is allowed there.\n'
     'For local visual inspection, use the native view_file tool on image files. '
     'Extract video frames into the execution directory with FFmpeg before viewing them. '
     'Obtain audio and other media facts through project media commands before describing them; '
@@ -21,15 +23,24 @@ APPENDIX = (
 
 
 def settings(work: Path) -> str:
-    """Session-only permissions: shell, reads anywhere, writes inside this turn's directory.
+    """Session-only policy: commands in the terminal sandbox, only opendirector outside it.
 
-    Headless mode soft-denies everything else instead of prompting, so nothing
-    outside this list is approved on the user's behalf.
+    The sandbox blocks the local socket the opendirector CLI uses to reach the
+    running app, so that one command is allowed to leave it. Every other command
+    stays sandboxed: headless mode soft-denies a request to run it outside instead
+    of prompting, so nothing beyond this list is approved on the user's behalf.
+    The mode is pinned because the user's own settings may select auto mode,
+    which decides unsandboxed commands by itself.
     """
-    return json.dumps({'permissions': {
-        'allow': ['command(*)', 'read_file(*)', f'write_file({work}/)'],
-        'deny': ['execute_url(*)', 'download_url(*)'],
-    }})
+    return json.dumps({
+        'agentMode': '',
+        'enableTerminalSandbox': True,
+        'toolPermission': 'proceed-in-sandbox',
+        'permissions': {
+            'allow': ['command(opendirector)', 'read_file(*)', f'write_file({work}/)'],
+            'deny': ['execute_url(*)', 'download_url(*)'],
+        },
+    })
 
 
 def command(binary: str, work: Path, *, model: str | None = None,

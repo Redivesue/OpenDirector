@@ -182,8 +182,11 @@ def test_turn_sends_stream_json_and_reconciles_result(cli, tmp_path):
     assert '--dangerously-skip-permissions' not in argv
     assert argv[argv.index('--model') + 1] == 'acme-fast-low'
     assert '--conversation' not in argv
-    permissions = json.loads(argv[argv.index('--settings') + 1])['permissions']
-    assert permissions['allow'] == ['command(*)', 'read_file(*)', f'write_file({record["cwd"]}/)']
+    policy = json.loads(argv[argv.index('--settings') + 1])
+    assert (policy['agentMode'], policy['enableTerminalSandbox'], policy['toolPermission']) == (
+        '', True, 'proceed-in-sandbox')
+    permissions = policy['permissions']
+    assert permissions['allow'] == ['command(opendirector)', 'read_file(*)', f'write_file({record["cwd"]}/)']
     assert 'execute_url(*)' in permissions['deny']
     lines = record['stdin'].splitlines()
     assert len(lines) == 1
