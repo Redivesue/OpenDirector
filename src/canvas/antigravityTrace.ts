@@ -64,7 +64,6 @@ export function createAntigravityTraceProjection() {
               ...(output === undefined ? {} : { output }) },
           } } });
         }
-        // User input and checkpoint steps carry no content of their own.
         continue;
       }
       if (event.event === "result") {
@@ -72,7 +71,6 @@ export function createAntigravityTraceProjection() {
         if (result.status !== "SUCCESS") {
           rows.push({ native: { type: "error", part: { text: result.error || result.status || "ERROR" } } });
         } else if (!result.response?.trim() && result.denied_actions?.length) {
-          // Native identifiers, not UI copy: the trace page shows what the CLI reported.
           const denied = result.denied_actions
             .map((item) => item.display_name ? `${item.action ?? ""}(${item.display_name})` : item.action)
             .filter(Boolean).join(", ");

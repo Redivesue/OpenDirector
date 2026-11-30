@@ -7,14 +7,13 @@ from opendirector.agent.process import terminate
 from opendirector.domain.projects import ProjectError
 
 
-# Antigravity has no system prompt flag. Its instructions travel in the first
-# user message of a native conversation, like the DeepSeek Harness blocks.
 APPENDIX = (
     'Video creation work belongs to the OpenDirector project: change it only through the '
     'opendirector command on PATH, never by editing project storage directly or with built-in '
     'image generation. Pass --operation-id to every command that changes project content.\n'
-    'Other commands run in the terminal sandbox. Run opendirector commands outside it, because '
-    'they connect to the running OpenDirector app; only opendirector is allowed there.\n'
+    'Other commands run in the terminal sandbox. Run each opendirector command by itself '
+    '(without shell chaining, pipes, or command substitution) outside the sandbox, because '
+    'it connects to the running OpenDirector app and only opendirector is allowed there.\n'
     'For local visual inspection, use the native view_file tool on image files. '
     'Extract video frames into the execution directory with FFmpeg before viewing them. '
     'Obtain audio and other media facts through project media commands before describing them; '
@@ -45,8 +44,7 @@ def settings(work: Path) -> str:
 
 def command(binary: str, work: Path, *, model: str | None = None,
             session_id: str | None = None) -> list[str]:
-    # The prompt is read from stdin as stream-json: `-p` takes no stdin, and a
-    # full conversation replay exceeds the Windows command-line limit.
+    """Build per-turn stream-json invocation; prompt is written to stdin."""
     args = [binary, '--input-format', 'stream-json', '--output-format', 'stream-json',
             '--disable-slash-commands', '--settings', settings(work), '-p=']
     if model:
@@ -92,7 +90,6 @@ def events(raw: dict, state: dict) -> list[dict]:
         index = step.get('step_index')
         text = delta
         if index not in steps and state.get('shown'):
-            # Separate answer steps that are interrupted by tool calls.
             text = '\n\n' + delta
         steps[index] = steps.get(index, '') + delta
         state['last'] = index
@@ -104,7 +101,7 @@ def events(raw: dict, state: dict) -> list[dict]:
     status = result.get('status')
     if status != 'SUCCESS':
         detail = str(result.get('error') or status or '')
-        if 'authentication' in detail.lower():
+        if _logged_out(detail):
             raise ProjectError('Antigravity CLI 未登录或登录已过期，请在终端运行 agy 完成登录后重试。', 401,
                                code='antigravity_login')
         raise ProjectError(f'Antigravity 运行失败（{status}）：{detail}', 502, code='antigravity_failed')
@@ -126,7 +123,7 @@ def events(raw: dict, state: dict) -> list[dict]:
 
 
 def parse_models(output: str) -> list[dict]:
-    """Rows are `id<TAB>label`; the leading progress line has no tab."""
+    """Rows are `id<TAB>label`; effort is encoded in each model ID."""
     choices = []
     for line in output.splitlines():
         if '\t' not in line:
@@ -134,7 +131,6 @@ def parse_models(output: str) -> list[dict]:
         identifier, label = (part.strip() for part in line.split('\t', 1))
         if not identifier:
             raise ValueError(f'unexpected models row: {line!r}')
-        # Reasoning effort is part of each model ID, so no separate control is offered.
         choices.append({'id': identifier, 'label': label or identifier, 'efforts': []})
     return choices
 

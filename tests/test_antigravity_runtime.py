@@ -16,7 +16,6 @@ from opendirector.domain.projects import ProjectError
 
 MODELS = 'Fetching available models...\nacme-fast-low\tAcme Fast (Low)\nacme-pro-high\tAcme Pro (High)\n'
 
-# Recorded shapes from agy 1.5.18 stream-json output.
 FAKE = r'''import json, os, sys
 from pathlib import Path
 mode = os.environ.get('AGY_TEST', 'success')
@@ -243,7 +242,6 @@ def test_resume_keeps_the_workspace_and_skips_history(cli, tmp_path):
     assert record['cwd'] == work
     prompt = json.loads(record['stdin'])['message']['content']
     assert 'Make a video' not in prompt and 'And a title' in prompt
-    # The instructions travel with the first message of a native conversation only.
     assert 'view_file' not in prompt
 
 
@@ -258,3 +256,19 @@ def test_missing_native_conversation_replays_the_history(cli, tmp_path):
     assert record['cwd'] == work
     prompt = json.loads(record['stdin'])['message']['content']
     assert 'Make a video' in prompt and 'And a title' in prompt and 'view_file' in prompt
+
+
+def test_antigravity_error_codes_have_english_localization():
+    from opendirector_api.localization import localized_error_for_language
+
+    for code, status in (
+        ('antigravity_login', 401),
+        ('antigravity_models', 503),
+        ('antigravity_failed', 502),
+        ('antigravity_denied', 502),
+        ('antigravity_empty', 502),
+    ):
+        chinese = '中文错误'
+        assert localized_error_for_language('zh-CN', chinese=chinese, status=status, code=code) == chinese
+        english = localized_error_for_language('en-US', chinese=chinese, status=status, code=code)
+        assert 'Antigravity' in english and chinese not in english

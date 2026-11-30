@@ -33,7 +33,6 @@ def common_candidates(name: str, home: Path, platform: str, env: Mapping[str, st
     elif name == 'pi':
         bins.insert(0, home / '.pi/agent/bin')
     elif name == 'agy':
-        # The Antigravity installer does not add its bin directory to PATH.
         bins.insert(0, home / '.gemini/bin')
     elif name == 'claude':
         bins.append(home / '.claude/local')

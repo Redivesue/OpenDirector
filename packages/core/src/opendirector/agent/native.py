@@ -306,8 +306,6 @@ class NativeRuntime:
                         del stderr_tail[:-8192]
                 stderr_task = asyncio.create_task(drain_stderr())
                 if runtime == 'antigravity':
-                    # No system prompt flag: a fresh conversation carries the
-                    # instructions in its first message; a resumed one has them.
                     instructions = '' if session_id else runtime_instructions(runtime) + '\n' + antigravity.APPENDIX + '\n'
                     process.stdin.write(antigravity.message(instructions + prompt))
                     await process.stdin.drain()
