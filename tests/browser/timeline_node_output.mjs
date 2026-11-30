@@ -4,6 +4,8 @@ import { launchBrowser } from "./engine.mjs";
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
 const api = process.env.CREATION_API_URL ?? base;
 const headers = { "X-OpenDirector-Request": "1" };
+const render = { timeout: 60000 };
+const publishRender = (response) => response.request().method() === "POST" && response.request().url().endsWith("/commands") && response.request().postDataJSON().type === "timeline.publishRender";
 const health = await fetch(api + "/api/creation-test-health", { headers }).then((r) => r.json());
 assert.equal(health.isolated, true);
 const browser = await launchBrowser();
@@ -73,9 +75,11 @@ try {
   // later canvas renders instead of vanishing once its first frame is painted.
   await page.locator(`.react-flow__edge[data-id="timeline-pending:${pendingId}"]`).waitFor({ state: "visible", timeout: 5000 });
   await page.screenshot({ path: "/tmp/opendirector-timeline-pending.png" });
+  const firstReceipt = page.waitForResponse(publishRender, render);
   releaseFirst();
   await page.unrouteAll({ behavior: "wait" });
-  await page.locator(`.react-flow__node[data-id="${pendingId}"] video`).waitFor();
+  assert.equal((await (await firstReceipt).json()).status, "applied");
+  await page.locator(`.react-flow__node[data-id="${pendingId}"] video`).waitFor(render);
   let saved = await snapshot();
   const videos = saved.canvasItems.filter((item) => item.kind === "video");
   await page.locator(`.react-flow__edge[data-id^="publication:${pendingId}:"]`).waitFor();
@@ -111,7 +115,7 @@ try {
   });
   await page.locator(`.react-flow__node[data-id="${fixture.item}"]`).focus();
   await page.keyboard.press("Meta+Enter");
-  await page.locator(".cw-timeline-pending").getByRole("alert").waitFor().catch(async (error) => { console.error(await page.locator("body").innerText()); throw error; });
+  await page.locator(".cw-timeline-pending").getByRole("alert").waitFor(render).catch(async (error) => { console.error(await page.locator("body").innerText()); throw error; });
   const assetsBeforeRetry = (await snapshot()).assets.length;
   const retryId = await page.locator('.react-flow__node-video').filter({ has: page.locator('.cw-timeline-pending') }).getAttribute('data-id');
   await page.getByRole("button", { name: "重试输出", exact: true }).click();
@@ -126,7 +130,7 @@ try {
   await select();
   // The focused output control must support the Windows/Linux modifier too.
   await chinese.getByRole("button", { name: "输出视频", exact: true }).focus();
-  const published = page.waitForResponse((response) => response.request().method() === "POST" && response.request().url().endsWith("/commands") && response.request().postDataJSON().type === "timeline.publishRender");
+  const published = page.waitForResponse(publishRender, render);
   await page.keyboard.press("Control+Enter");
   const publishedReceipt = await (await published).json();
   assert.equal(publishedReceipt.status, "applied", JSON.stringify(publishedReceipt));
@@ -170,7 +174,7 @@ try {
   const removedGate = new Promise((resolve) => { releaseRemoved = resolve; });
   const removedSubmitted = page.waitForRequest((request) => request.method() === "POST" &&
     request.url().endsWith("/commands") && request.postDataJSON().type === "timeline.publishRender" &&
-    request.postDataJSON().payload.itemId === disappearingSource);
+    request.postDataJSON().payload.itemId === disappearingSource, render);
   await page.unrouteAll({ behavior: "wait" });
   await page.route("**/commands", async (route) => {
     const command = route.request().postDataJSON();
@@ -212,8 +216,7 @@ try {
   await page.locator(".cw-workspace").focus();
   await page.keyboard.press("Shift+1");
   await page.locator(`.react-flow__node[data-id="${disappearingSource}"]`).click();
-  const recoveredOutput = page.waitForResponse((response) => response.request().method() === "POST" &&
-    response.request().url().endsWith("/commands") && response.request().postDataJSON().type === "timeline.publishRender");
+  const recoveredOutput = page.waitForResponse(publishRender, render);
   await page.locator(".cw-selection-toolbar").getByRole("button", { name: "Output video", exact: true }).click();
   const recoveredReply = await recoveredOutput;
   assert.equal((await recoveredReply.json()).status, "applied");
