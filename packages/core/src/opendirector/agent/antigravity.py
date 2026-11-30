@@ -22,15 +22,6 @@ APPENDIX = (
 
 
 def settings(work: Path) -> str:
-    """Session-only policy: commands in the terminal sandbox, only opendirector outside it.
-
-    The sandbox blocks the local socket the opendirector CLI uses to reach the
-    running app, so that one command is allowed to leave it. Every other command
-    stays sandboxed: headless mode soft-denies a request to run it outside instead
-    of prompting, so nothing beyond this list is approved on the user's behalf.
-    The mode is pinned because the user's own settings may select auto mode,
-    which decides unsandboxed commands by itself.
-    """
     return json.dumps({
         'agentMode': '',
         'enableTerminalSandbox': True,
@@ -44,7 +35,6 @@ def settings(work: Path) -> str:
 
 def command(binary: str, work: Path, *, model: str | None = None,
             session_id: str | None = None) -> list[str]:
-    """Build per-turn stream-json invocation; prompt is written to stdin."""
     args = [binary, '--input-format', 'stream-json', '--output-format', 'stream-json',
             '--disable-slash-commands', '--settings', settings(work), '-p=']
     if model:
@@ -75,11 +65,6 @@ def _denied(actions) -> str:
 
 
 def events(raw: dict, state: dict) -> list[dict]:
-    """Stream response deltas, then reconcile with the authoritative result.
-
-    The CLI reports SUCCESS with an empty response when headless mode denied a
-    tool it needed, so only a non-empty response completes the turn.
-    """
     kind = raw.get('event')
     if kind == 'step_update':
         step = raw.get('step_update') or {}
@@ -123,7 +108,6 @@ def events(raw: dict, state: dict) -> list[dict]:
 
 
 def parse_models(output: str) -> list[dict]:
-    """Rows are `id<TAB>label`; effort is encoded in each model ID."""
     choices = []
     for line in output.splitlines():
         if '\t' not in line:

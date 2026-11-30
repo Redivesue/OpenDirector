@@ -20,11 +20,6 @@ type Row = {
 
 const durationMs = (seconds?: number) => seconds === undefined ? {} : { durationMs: Math.round(seconds * 1000) };
 
-/**
- * `step_update` records share a `step_index` while a step streams, so each answer step
- * becomes one text row and each tool step one call row. The final `result` adds a row only
- * when the turn failed, including a SUCCESS result whose tools were denied and left no reply.
- */
 export function createAntigravityTraceProjection() {
   const rows: (AntigravityRecord | Row)[] = [];
   const steps = new Map<number, number>();
