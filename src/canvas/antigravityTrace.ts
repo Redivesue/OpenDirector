@@ -17,14 +17,17 @@ type Row = {
   native: { type: string; role?: string; durationMs?: number; part: Part };
   [key: string]: unknown;
 };
+type CommandRow = {
+  native: { type: string; item: { type: "command_execution"; command: string; aggregated_output: string; exit_code: number | null; status: string } };
+};
 
 const durationMs = (seconds?: number) => seconds === undefined ? {} : { durationMs: Math.round(seconds * 1000) };
 
 export function createAntigravityTraceProjection() {
-  const rows: (AntigravityRecord | Row)[] = [];
+  const rows: (AntigravityRecord | Row | CommandRow)[] = [];
   const steps = new Map<number, number>();
 
-  function upsert(index: number, row: Row) {
+  function upsert(index: number, row: Row | CommandRow) {
     const existing = steps.get(index);
     if (existing === undefined) steps.set(index, rows.push(row) - 1);
     else rows[existing] = row;
@@ -53,6 +56,16 @@ export function createAntigravityTraceProjection() {
           const info = step.tool_info ?? {};
           const status = step.state === "ERROR" ? "failed" : step.state === "DONE" ? "completed" : "in_progress";
           const output = info.error?.message ?? info.output;
+          const command = (info.parameters as { CommandLine?: unknown } | undefined)?.CommandLine;
+          if (typeof command === "string") {
+            const text = typeof output === "string" ? output.replace(/\r\n/g, "\n") : output === undefined ? "" : JSON.stringify(output);
+            const code = status === "completed" ? /Command exited with code (-?\d+)\./.exec(text)?.[1] : undefined;
+            upsert(index, { native: { type: status === "in_progress" ? "item.started" : "item.completed", item: {
+              type: "command_execution", command, aggregated_output: text,
+              exit_code: code === undefined ? null : Number(code), status,
+            } } });
+            continue;
+          }
           upsert(index, { native: { type: "tool_use", ...durationMs(step.duration_seconds), part: {
             tool: info.name ?? step.tool_name ?? "",
             state: { status, ...(info.parameters === undefined ? {} : { input: info.parameters }),
