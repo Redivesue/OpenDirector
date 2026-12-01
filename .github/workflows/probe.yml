@@ -1,0 +1,9 @@
+name: Probe release checks
+on:
+  push:
+    branches: ['ci-probe/**']
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/release-checks.yml
