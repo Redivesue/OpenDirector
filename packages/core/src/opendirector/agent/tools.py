@@ -2,6 +2,7 @@
 import asyncio
 from opendirector.application.model_availability import ModelAvailability
 import difflib
+import re
 import shutil
 from pathlib import Path
 from typing import get_args
@@ -20,6 +21,7 @@ from opendirector.application.voice_library import VoiceLibrary
 from opendirector.domain.creation.assets import AssetProvenance
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
+from opendirector.domain.creation.contract_messages import contract_text
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.voices import VOICE_CREATE_TEXT_LIMITS
@@ -188,8 +190,41 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
             return False
         return None
 
+    def field_paths(node: dict, prefix: str, depth: int = 0) -> list[str]:
+        node = resolve(node)
+        if depth > 6:
+            return []
+        found = []
+        children = [(f'{prefix}.{key}' if prefix else key, child) for key, child in node.get('properties', {}).items()]
+        if 'items' in node:
+            children.append((f'{prefix}.[]' if prefix else '[]', node['items']))
+        children += [(f'{prefix}@{key}', child) for key, child in branches(node).items()]
+        for target, child in children:
+            found.append(target)
+            found += field_paths(child, target, depth + 1)
+        return found
+
+    def invalid_path(level: str, node: dict, requested: str) -> ProjectError:
+        paths = field_paths(schema, '')
+        last = requested.replace('@', '.').rsplit('.', 1)[-1]
+        same_name = sorted((value for value in paths if value.replace('@', '.').rsplit('.', 1)[-1] == last),
+                           key=lambda value: (value.count('.') + value.count('@'), value))
+        nearest = same_name[0] if same_name else next(iter(difflib.get_close_matches(requested, paths, n=1, cutoff=0.5)), '')
+        available = [*resolve(node).get('properties', {}), *(f'@{key}' for key in branches(resolve(node)))]
+        command = resolve(schema).get('properties', {}).get('type', {}).get('const')
+        target = nearest or (f'{level}.{available[0]}' if level and available else available[0] if available else '')
+        detail = (f'requested {requested!r}; nearest valid path: {nearest or "(none)"}; '
+                  f'fields at {level or "(top level)"}: {", ".join(available) or "(none)"}')
+        if command and target:
+            namespace, action = command.split('.', 1)
+            kebab = lambda name: re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
+            detail += (f'; example: command_schema {{"type":"{command}","path":"{target}"}} | '
+                       f'opendirector {kebab(namespace)} {kebab(action)} --help-field {target}')
+        return ProjectError(contract_text('help_field_invalid', detail), code='help_field_invalid')
+
     node = schema
     remaining = path
+    level = ''
     while remaining:
         node = resolve(node)
         if remaining.startswith('@'):
@@ -204,7 +239,8 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
             child = node.get('items') if field == '[]' else node.get('properties', {}).get(field)
             remaining = remaining[boundary:]
         if child is None:
-            raise ProjectError('Invalid schema field path. Retry with only type for command overview, then use a field path returned by command_schema.')
+            raise invalid_path(level, node, path)
+        level = path[:len(path) - len(remaining)]
         node = child
         if remaining.startswith('.'):
             remaining = remaining[1:]
@@ -233,6 +269,8 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
             spec['purpose'] = 'generation'
             item['kind'] = spec['kind']
             item['binding'] = {'role': 'generation', 'objectRef': {'id': spec['id']}}
+        if command == 'generation.submit':
+            example['payload']['originItemId'] = str(project_id)
         model = COMMANDS[command]
         parsed_payload = model.model_fields['payload'].annotation.model_validate(example['payload'])
         sample = model.model_construct(type=command, payload=parsed_payload, projectId=project_id)

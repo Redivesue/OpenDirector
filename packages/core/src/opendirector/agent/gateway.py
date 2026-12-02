@@ -12,6 +12,7 @@ from opendirector.agent.context import AgentEvent, RunContext
 from opendirector.agent.tools import AgentTools, tools
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.creation.commands import COMMAND_MODELS
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -115,15 +116,17 @@ class ToolGateway:
                         error = str(value['error'])
                 return ToolResult(value={**value, 'error': error} if error else value, error=error)
             except ValidationError as failure:
-                messages = []
+                messages, codes = [], []
                 for issue in failure.errors(include_input=False, include_url=False):
                     location = issue['loc']
                     if location and location[0] in COMMAND_MODELS:
                         location = location[1:]
                     path = '.'.join(str(part) for part in location)
                     messages.append(f"{path or 'command'}: {issue['msg']}")
+                    if issue['type'] in CONTRACT_MESSAGES:
+                        codes.append(issue['type'])
                 error = '; '.join(messages)
-                return ToolResult(value={'error': error}, error=error)
+                return ToolResult(value={'error': error, **({'code': codes[0]} if codes else {})}, error=error)
             except (ProjectError, ValueError, KeyError, OSError, UnicodeError) as failure:
                 details = {'error': str(failure)}
                 if isinstance(failure, ProjectError):

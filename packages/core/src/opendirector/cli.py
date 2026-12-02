@@ -33,6 +33,7 @@ from typer._click.exceptions import UsageError
 from opendirector.agent.tools import COMMANDS, command_help
 from opendirector.application.creation_canvas import DELIVERY_GUIDANCE
 from opendirector.domain.creation.commands import COMMAND_MODELS, command_fingerprint, parse_command
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.domain.url_import import url_import_error, url_import_message
@@ -973,6 +974,10 @@ def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only n
                                      for field in branch.get("required", ())})}
         if branches:
             entry["branches"] = [branch.get("description", branch.get("title", "variant")) for branch in branches]
+        versions = [version["objectType"] for version in
+                    command_help(model.model_json_schema(), "", UUID(int=0))["example"].get("expectedVersions", [])]
+        if versions:
+            entry["expectedVersions"] = versions
         if not compact:
             entry["fields"] = list(schema.get("properties", {}))
         commands.append(entry)
@@ -1103,8 +1108,11 @@ def main():
                 typer.echo(error.ctx.get_help(), err=True)
         raise SystemExit(error.exit_code)
     except ValidationError as error:
-        emit({"error": [{"field": ".".join(str(part) for part in item["loc"]), "reason": item["msg"]}
-                       for item in error.errors(include_input=False, include_url=False, include_context=False)]})
+        language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
+        emit({"error": [{"field": ".".join(str(part) for part in item["loc"]),
+                         "reason": contract_message(item["type"], language, item["msg"]) or item["msg"],
+                         **({"code": item["type"]} if item["type"] in CONTRACT_MESSAGES else {})}
+                        for item in error.errors(include_input=False, include_url=False, include_context=False)]})
         raise SystemExit(1)
     except (ProjectError, OSError, ValueError, httpx.HTTPError) as error:
         value = {"error": str(error)}
@@ -1112,7 +1120,7 @@ def main():
             value['code'] = error.code
             language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
             value['error'] = (timeline_error_message(error.code, language) or url_import_message(error.code, language, str(error))
-                              or str(error))
+                              or contract_message(error.code, language, str(error)) or str(error))
         emit(value)
         raise SystemExit(1)
 

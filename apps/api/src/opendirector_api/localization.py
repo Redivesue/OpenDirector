@@ -13,6 +13,7 @@ from opendirector.domain.timeline_errors import timeline_error_message
 from opendirector.domain.url_import import url_import_message
 
 from opendirector.domain.creation.commands import CommandReceipt
+from opendirector.domain.creation.contract_messages import contract_message
 from opendirector.domain.capabilities import Capability
 from opendirector.domain.capability_messages import english_capability_message, missing_tool_model_message
 
@@ -196,7 +197,8 @@ def localized_error_for_language(
     code: str = "operation_rejected",
     required_capability: Capability | None = None,
 ) -> str:
-    specific = timeline_error_message(code, language) or url_import_message(code, language, chinese)
+    specific = (timeline_error_message(code, language) or url_import_message(code, language, chinese)
+                or contract_message(code, language, chinese))
     if specific is not None:
         return specific
     if not wants_english_language(language):

@@ -1,0 +1,146 @@
+"""Help examples, capabilities and business validation share one version rule."""
+import json
+from uuid import UUID, uuid4
+
+import pytest
+from pydantic import ValidationError
+from typer.testing import CliRunner
+
+from opendirector import cli
+from opendirector.agent.tools import COMMANDS, command_help
+from opendirector.domain.creation.commands import parse_command
+from opendirector.domain.creation.contract_messages import contract_message
+from opendirector.domain.creation.validation import ContractError, validate_command
+from opendirector.infrastructure.creation_projects import CreationProjects
+from opendirector.infrastructure.local_projects import LocalProjects
+from opendirector_api.localization import localized_error_for_language
+from test_creation_canvas_service import media, send, ver
+
+
+@pytest.fixture
+def project(tmp_path):
+    store = CreationProjects(LocalProjects(tmp_path))
+    pid, session = uuid4(), str(uuid4())
+    assert send(store, pid, 'project.create', name='version contract').status == 'applied'
+    store.open(pid, session)
+    return store, pid, session
+
+
+def _capabilities():
+    result = CliRunner().invoke(cli.app, ['capabilities', '--compact'])
+    assert result.exit_code == 0, result.output
+    return {entry['type']: entry for entry in json.loads(result.output)['commands'] if entry.get('type')}
+
+
+@pytest.mark.parametrize('kind', sorted(COMMANDS))
+def test_help_example_capabilities_and_parser_agree(kind):
+    project_id = uuid4()
+    example = command_help(COMMANDS[kind].model_json_schema(), '', project_id)['example']
+    command = parse_command({**example, 'commandId': str(uuid4()), 'projectId': str(project_id)})
+    stated = [(version['objectType'], version['id']) for version in example.get('expectedVersions', [])]
+    assert stated == [(kind_, str(identity)) for kind_, identity in dict.fromkeys(command.required_versions())]
+    entry = _capabilities()[kind]
+    assert entry.get('expectedVersions', []) == [object_type for object_type, _ in stated]
+    if 'branches' not in entry:
+        assert set(entry['required']) <= set(example['payload'])
+
+
+def _submit(store, pid, item, spec, versions):
+    return dict(commandId=uuid4(), projectId=pid, type='generation.submit', expectedVersions=versions,
+                payload=dict(specId=spec.id, expectedSpecRevision=spec.revision, originItemId=item.id))
+
+
+def test_submit_business_validation_matches_the_help_example(project):
+    store, pid, _ = project
+    item, spec = media(project, purpose='generation')
+    example = command_help(COMMANDS['generation.submit'].model_json_schema(), '', pid)['example']
+    objects = {'generation_spec': spec, 'canvas_item': item}
+    versions = [ver(entry['objectType'], objects[entry['objectType']]) for entry in example['expectedVersions']]
+    snapshot = store.snapshot(pid)
+    validate_command(parse_command(_submit(store, pid, item, spec, versions)), snapshot)
+    for dropped in versions:
+        kept = [version for version in versions if version is not dropped]
+        try:
+            validate_command(parse_command(_submit(store, pid, item, spec, kept)), snapshot)
+        except (ValidationError, ContractError) as error:
+            codes = ({e['type'] for e in error.errors()} if isinstance(error, ValidationError) else {error.issue.code})
+            assert codes == {'version_required'} and dropped['objectType'] in str(error)
+        else:
+            pytest.fail(f'submission without {dropped["objectType"]} was accepted')
+
+
+def test_supplied_but_stale_version_is_a_conflict_with_current_revision(project):
+    store, pid, session = project
+    item, spec = media(project, purpose='generation')
+    stale = ver('canvas_item', item)
+    assert send(store, pid, 'canvas.update', session=session, versions=[stale], itemId=item.id, title='Moved on').status == 'applied'
+    with pytest.raises(ContractError) as error:
+        validate_command(parse_command(_submit(store, pid, item, spec, [ver('generation_spec', spec), stale])), store.snapshot(pid))
+    assert error.value.issue.code == 'revision_conflict'
+    detail = f'canvas_item:{item.id} is at revision {item.revision + 1}, expected {item.revision}'
+    assert detail in str(error.value)
+    for language, text in [('en-US', 'Object changed'), ('zh-CN', '对象已被修改')]:
+        localized = localized_error_for_language(language, chinese=str(error.value), status=409, code='revision_conflict')
+        assert localized.startswith(text) and detail in localized
+    other = localized_error_for_language('en-US', chinese='参考关系已被后续操作修改。', status=409, code='revision_conflict')
+    assert other == 'This item changed since it was loaded. Reload it and try again.'
+
+
+def test_recorded_submission_without_origin_version_still_parses():
+    pid, spec_id, item_id = uuid4(), uuid4(), uuid4()
+    command = parse_command(dict(commandId=uuid4(), projectId=pid, type='generation.submit',
+        expectedVersions=[dict(objectType='generation_spec', id=spec_id, revision=2)],
+        payload=dict(specId=spec_id, expectedSpecRevision=2, originItemId=item_id)))
+    assert command.parse_required_versions() == [('generation_spec', spec_id)]
+    assert command.required_versions() == [('generation_spec', spec_id), ('canvas_item', item_id)]
+
+
+def test_rejection_is_stored_with_version_required(project):
+    store, pid, session = project
+    item, spec = media(project, purpose='generation')
+    receipt = store.execute(parse_command(_submit(store, pid, item, spec, [ver('generation_spec', spec)])), session=session)
+    assert receipt.status == 'rejected' and [issue.code for issue in receipt.issues] == ['version_required']
+    assert f'--expected-version canvas_item:{item.id}:REVISION' in receipt.issues[0].message
+
+
+@pytest.mark.parametrize('language, expected', [('zh-CN', '缺少本命令修改对象的当前版本'), ('en-US', 'missing current versions')])
+def test_version_required_is_localized_with_its_detail(project, language, expected):
+    store, pid, session = project
+    item, spec = media(project, purpose='generation')
+    receipt = store.execute(parse_command(_submit(store, pid, item, spec, [ver('generation_spec', spec)])), session=session)
+    message = localized_error_for_language(language, chinese=receipt.issues[0].message, status=422, code='version_required')
+    assert expected in message and f'canvas_item:{item.id}:REVISION' in message
+
+
+def test_contract_messages_keep_detail_in_both_languages():
+    raised = 'canvas.update with position but no parentId is a move. Use canvas.move instead (add parentId only to change its group): DETAIL'
+    assert contract_message('use_canvas_move', 'zh-CN', raised) == \
+        'canvas.update 只带 position、不带 parentId 时是移动节点，请改用 canvas.move（如需换分组，再加 parentId）：DETAIL'
+    assert contract_message('use_canvas_move', None, raised).startswith('canvas.update 只带')
+    assert contract_message('use_canvas_move', 'en-US', raised) == raised
+    assert contract_message('revision_conflict', 'zh-CN', '参考关系已被后续操作修改。') is None
+    assert contract_message('invalid_input', 'en-US', raised) is None
+
+
+def test_cli_reports_move_only_update_with_code_and_example(monkeypatch, capsys):
+    item_id = uuid4()
+    monkeypatch.setenv('OPENDIRECTOR_LANGUAGE', 'zh-CN')
+    monkeypatch.setattr('sys.argv', ['opendirector', '--project', str(uuid4()), 'canvas', 'update',
+                                     '--item-id', str(item_id), '--position', '{"x":1,"y":2}',
+                                     '--expected-version', f'canvas_item:{item_id}:1'])
+    with pytest.raises(SystemExit):
+        cli.main()
+    [error] = json.loads(capsys.readouterr().out)['error']
+    assert error['code'] == 'use_canvas_move' and '请改用 canvas.move' in error['reason']
+    assert f"opendirector canvas move --items '[{{\"itemId\":\"{item_id}\",\"position\":{{\"x\":1.0,\"y\":2.0}}}}]'" in error['reason']
+
+
+def test_invalid_help_field_returns_code_fields_and_runnable_example():
+    schema = COMMANDS['canvas.createGeneration'].model_json_schema()
+    with pytest.raises(Exception) as error:
+        command_help(schema, 'payload.sepc', UUID(int=0))
+    assert error.value.code == 'help_field_invalid'
+    text = str(error.value)
+    assert 'nearest valid path: payload.spec' in text and 'fields at payload: positionSpace, spec, item, references' in text
+    assert 'opendirector canvas create-generation --help-field payload.spec' in text
+    command_help(schema, 'payload.spec', UUID(int=0))

@@ -57,6 +57,10 @@ opendirector --project PROJECT_UUID job wait --all --timeout 300
 
 业务命令按对象分组，参数名使用短横线。复杂参数可使用 JSON 参数，或通过 `--file command.json` 读取含 `payload`、`expectedVersions` 和可选 `expectedPreview` 的对象。`--file -` 从标准输入读取。命令帮助包含从 Pydantic 业务契约派生的参数说明与示例。`--help-field PATH` 展开帮助中返回的结构化字段路径，例如 `opendirector canvas show --help-field payload.item@image.binding`。
 
+`capabilities` 的 `expectedVersions`、命令帮助示例和服务端校验使用同一份版本规则；例如 `generation submit` 需要配置和来源节点两个版本。缺少版本时一次列出全部缺失对象，错误码为 `version_required`，并给出可补充的 `--expected-version` 参数；只有已提供的版本已经变化时才返回 `revision_conflict`，并附上当前版本。`--help-field` 路径无效时返回最近的合法路径、当前层字段和可运行的示例。`canvas update` 只改位置时请使用 `canvas move`。
+
+`capabilities` lists `expectedVersions` from the same version rule as command help examples and server validation; for example, `generation submit` needs both the configuration and origin node versions. A missing version is reported with every missing object at once, code `version_required`, and the `--expected-version` options to add. `revision_conflict` is returned only when a supplied version has changed, with the current revision. An invalid `--help-field` path returns the nearest valid path, the fields at that level and a runnable example. Use `canvas move` for position-only changes rather than `canvas update`.
+
 CLI 输出 JSON。修改回执附带对应的 assetId、itemId、specId 及其列表，视频节点创建回执同时返回包含当前版本的下一步提交命令。参数解析错误直接显示该子命令的完整用法。成功退出码为 0，拒绝或执行失败为 1，参数解析错误及等待任务超时为 2。生成接受回执会在 `next.commands` 返回一条覆盖本次全部任务的 `job wait` 命令，带入服务地址、工程和任务身份。建议按回执等待；等待窗口超时后可以再次执行同一命令。`job wait` 超时结束等待，任务继续由后台执行。
 
 修改命令可在子命令前传 `--operation-id UUID`。相同身份及输入重试复用原回执，输入不同则拒绝。文件导入重放也核对登记文件的内容指纹。需要跨进程恢复暂存上传时，预先通过 `--session UUID` 保持相同会话身份。结果未知时先查询回执，再决定后续操作。
