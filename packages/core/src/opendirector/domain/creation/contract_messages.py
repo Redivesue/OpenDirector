@@ -1,4 +1,4 @@
-"""Bilingual command-contract diagnostics: English text plus a language-neutral detail."""
+"""Bilingual (zh, en) command-contract diagnostics followed by a language-neutral detail."""
 
 CONTRACT_MESSAGES = {
     'version_required': (

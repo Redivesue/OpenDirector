@@ -144,3 +144,40 @@ def test_invalid_help_field_returns_code_fields_and_runnable_example():
     assert 'nearest valid path: payload.spec' in text and 'fields at payload: positionSpace, spec, item, references' in text
     assert 'opendirector canvas create-generation --help-field payload.spec' in text
     command_help(schema, 'payload.spec', UUID(int=0))
+
+
+@pytest.mark.parametrize('language, expected', [('en-US', 'missing current versions'), ('zh-CN', '缺少本命令修改对象的当前版本')])
+def test_http_parse_rejection_keeps_code_and_detail(project, language, expected):
+    from fastapi.testclient import TestClient
+    from opendirector_api.main import create_app
+    store, pid, session = project
+    item, spec = media(project, purpose='generation')
+    raw = _submit(store, pid, item, spec, [])
+    with TestClient(create_app(store.local), headers={'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': session,
+                                                      'Accept-Language': language}) as client:
+        response = client.post(f'/api/creation/projects/{pid}/commands', json=json.loads(json.dumps(raw, default=str)))
+    body = response.json()
+    assert response.status_code == 422 and body['code'] == 'version_required'
+    assert expected in body['detail'] and f'canvas_item:{item.id}:REVISION' in body['detail']
+    assert f'generation_spec:{spec.id}:{spec.revision}' in body['detail']
+
+
+def test_cli_turns_the_stated_spec_revision_into_its_expected_version(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(cli.Client, 'execute', lambda self, kind, payload, versions=(), preview=None, **_: sent.update(
+        kind=kind, versions=list(versions)) or {'status': 'accepted'})
+    spec_id, item_id = uuid4(), uuid4()
+    result = CliRunner().invoke(cli.app, ['--project', str(uuid4()), 'generation', 'submit', '--spec-id', str(spec_id),
+                                          '--expected-spec-revision', '3', '--origin-item-id', str(item_id)])
+    assert result.exit_code == 0, result.output
+    assert sent['versions'] == [{'objectType': 'generation_spec', 'id': str(spec_id), 'revision': 3}]
+    result = CliRunner().invoke(cli.app, ['--project', str(uuid4()), 'generation', 'submit', '--spec-id', str(spec_id),
+                                          '--expected-spec-revision', '3', '--expected-version', f'generation_spec:{spec_id}:2'])
+    assert sent['versions'] == [{'objectType': 'generation_spec', 'id': str(spec_id), 'revision': 2}]
+
+
+def test_nearest_help_path_prefers_the_valid_prefix():
+    schema = COMMANDS['canvas.createGeneration'].model_json_schema()
+    with pytest.raises(Exception) as error:
+        command_help(schema, 'payload.spec.prompt.x', UUID(int=0))
+    assert 'nearest valid path: payload.spec@' in str(error.value)

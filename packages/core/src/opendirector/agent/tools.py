@@ -207,9 +207,14 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
     def invalid_path(level: str, node: dict, requested: str) -> ProjectError:
         paths = field_paths(schema, '')
         last = requested.replace('@', '.').rsplit('.', 1)[-1]
-        same_name = sorted((value for value in paths if value.replace('@', '.').rsplit('.', 1)[-1] == last),
-                           key=lambda value: (value.count('.') + value.count('@'), value))
-        nearest = same_name[0] if same_name else next(iter(difflib.get_close_matches(requested, paths, n=1, cutoff=0.5)), '')
+        nearest = ''
+        for scope in ([value for value in paths if value.startswith(level)], paths) if level else (paths,):
+            same_name = sorted((value for value in scope if value.replace('@', '.').rsplit('.', 1)[-1] == last),
+                               key=lambda value: (value.count('.') + value.count('@'), value))
+            nearest = same_name[0] if same_name else next(iter(difflib.get_close_matches(requested, scope, n=1, cutoff=0.5)), '')
+            if nearest:
+                break
+        nearest = nearest or level
         available = [*resolve(node).get('properties', {}), *(f'@{key}' for key in branches(resolve(node)))]
         command = resolve(schema).get('properties', {}).get('type', {}).get('const')
         target = nearest or (f'{level}.{available[0]}' if level and available else available[0] if available else '')

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from filelock import Timeout
 
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES
 from opendirector.installation import data_root, web_root
 from opendirector.wiring import configure_runtime
 from opendirector.domain.projects import ProjectError, identifier
@@ -105,6 +106,10 @@ def create_app(store: LocalProjects | None = None, chat_provider=None, generatio
     async def invalid_request(request, error):
         # Validation errors must not echo request input containing credentials.
         chinese = "请求字段无效，请检查必填项及字段格式。"
+        contract = next((item for item in error.errors() if item.get("type") in CONTRACT_MESSAGES), None)
+        if contract is not None:
+            return JSONResponse({"detail": localized_error(request, chinese=contract["msg"], status=422, code=contract["type"]),
+                                 "code": contract["type"]}, status_code=422)
         return JSONResponse(
             {
                 "detail": localized_error(

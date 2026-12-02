@@ -1081,6 +1081,11 @@ def register_command(kind, model):
         for value in expected_version or []:
             object_type, identity, revision = value.split(":")
             versions.append({"objectType": object_type, "id": str(UUID(identity)), "revision": int(revision)})
+        if kind == "generation.submit" and arguments.get("specId") and arguments.get("expectedSpecRevision") is not None:
+            spec = {"objectType": "generation_spec", "id": str(UUID(str(arguments["specId"]))),
+                    "revision": int(arguments["expectedSpecRevision"])}
+            if not any(version["objectType"] == spec["objectType"] and str(version["id"]) == spec["id"] for version in versions):
+                versions.append(spec)
         emit(ctx.obj.execute(kind, arguments, versions, body.get("expectedPreview")))
     execute.__signature__ = inspect.Signature(parameters)
     help = command_help(payload_schema, "", UUID(int=0)) if kind in COMMANDS else None
