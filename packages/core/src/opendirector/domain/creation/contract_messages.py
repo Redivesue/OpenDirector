@@ -16,8 +16,8 @@ CONTRACT_MESSAGES = {
         '(add parentId only to change its group): {command}; CLI: {cli}',
     ),
     'revision_conflict': (
-        '对象已被修改：{object} 当前版本为 {current}，提供的是 {expected}。请重新读取后再修改。',
-        'Object changed; reread before modifying: {object} is at revision {current}, expected {expected}.',
+        '内容在读取后已被修改：当前版本为 {current}，提供的是 {expected}。请重新读取后再试。',
+        'This item changed since it was loaded: it is at revision {current}, expected {expected}. Reload it and try again.',
     ),
     'help_field_invalid': (
         '字段路径 {requested} 无效。最近的合法路径：{nearest}；{level} 层可用字段：{fields}；示例：{example}',

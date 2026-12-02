@@ -76,10 +76,11 @@ def test_supplied_but_stale_version_is_a_conflict_with_current_revision(project)
     assert send(store, pid, 'canvas.update', session=session, versions=[stale], itemId=item.id, title='Moved on').status == 'applied'
     with pytest.raises(ContractError) as error:
         validate_command(parse_command(_submit(store, pid, item, spec, [ver('generation_spec', spec), stale])), store.snapshot(pid))
-    assert error.value.issue.code == 'revision_conflict'
-    assert f'canvas_item:{item.id} is at revision {item.revision + 1}, expected {item.revision}' in str(error.value)
+    assert error.value.issue.code == 'revision_conflict' and error.value.issue.objectId == item.id
+    assert str(error.value) == (f'This item changed since it was loaded: it is at revision {item.revision + 1}, '
+                                f'expected {item.revision}. Reload it and try again.')
     localized = localized_error_for_language('zh-CN', chinese=str(error.value), status=409, code='revision_conflict')
-    assert localized == f'对象已被修改：canvas_item:{item.id} 当前版本为 {item.revision + 1}，提供的是 {item.revision}。请重新读取后再修改。'
+    assert localized == f'内容在读取后已被修改：当前版本为 {item.revision + 1}，提供的是 {item.revision}。请重新读取后再试。'
     assert localized_error_for_language('en-US', chinese=str(error.value), status=409, code='revision_conflict') == str(error.value)
     other = localized_error_for_language('en-US', chinese='参考关系已被后续操作修改。', status=409, code='revision_conflict')
     assert other == 'This item changed since it was loaded. Reload it and try again.'

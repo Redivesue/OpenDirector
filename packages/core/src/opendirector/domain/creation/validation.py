@@ -46,7 +46,7 @@ def validate_command(command: Command, project: ProjectSnapshot):
             raise ContractError('missing_object', 'Expected object does not exist', key[1])
         if obj.revision != version:
             raise ContractError('revision_conflict', contract_text(
-                'revision_conflict', object=f'{key[0]}:{key[1]}', current=obj.revision, expected=version), key[1])
+                'revision_conflict', current=obj.revision, expected=version), key[1])
     payload = command.payload
     def get(kind, object_id):
         obj = index.get((kind, object_id))
