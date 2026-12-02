@@ -8,7 +8,7 @@ from opendirector.domain.creation.commands import COMMAND_MODELS, parse_command
 from opendirector.domain.creation.validation import ContractError, validate_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
-from test_creation_canvas_service import media, send, text_material, ver
+from test_creation_canvas_service import media, send, ver
 
 
 @pytest.fixture

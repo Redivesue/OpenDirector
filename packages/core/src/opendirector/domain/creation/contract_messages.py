@@ -1,4 +1,3 @@
-"""Bilingual (zh, en) command-contract diagnostics; fields carry only identities, paths and commands."""
 import re
 
 CONTRACT_MESSAGES = {

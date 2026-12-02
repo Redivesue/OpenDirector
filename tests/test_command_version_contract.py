@@ -1,4 +1,3 @@
-"""Help examples, capabilities and business validation share one version rule."""
 import json
 from uuid import UUID, uuid4
 
