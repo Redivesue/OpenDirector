@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from opendirector import cli
 from opendirector.agent.tools import COMMANDS, command_help
 from opendirector.domain.creation.commands import parse_command
-from opendirector.domain.creation.contract_messages import contract_message
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, contract_text
 from opendirector.domain.creation.validation import ContractError, validate_command
 from opendirector.infrastructure.creation_projects import CreationProjects
 from opendirector.infrastructure.local_projects import LocalProjects
@@ -77,11 +77,10 @@ def test_supplied_but_stale_version_is_a_conflict_with_current_revision(project)
     with pytest.raises(ContractError) as error:
         validate_command(parse_command(_submit(store, pid, item, spec, [ver('generation_spec', spec), stale])), store.snapshot(pid))
     assert error.value.issue.code == 'revision_conflict'
-    detail = f'canvas_item:{item.id} is at revision {item.revision + 1}, expected {item.revision}'
-    assert detail in str(error.value)
-    for language, text in [('en-US', 'Object changed'), ('zh-CN', '对象已被修改')]:
-        localized = localized_error_for_language(language, chinese=str(error.value), status=409, code='revision_conflict')
-        assert localized.startswith(text) and detail in localized
+    assert f'canvas_item:{item.id} is at revision {item.revision + 1}, expected {item.revision}' in str(error.value)
+    localized = localized_error_for_language('zh-CN', chinese=str(error.value), status=409, code='revision_conflict')
+    assert localized == f'对象已被修改：canvas_item:{item.id} 当前版本为 {item.revision + 1}，提供的是 {item.revision}。请重新读取后再修改。'
+    assert localized_error_for_language('en-US', chinese=str(error.value), status=409, code='revision_conflict') == str(error.value)
     other = localized_error_for_language('en-US', chinese='参考关系已被后续操作修改。', status=409, code='revision_conflict')
     assert other == 'This item changed since it was loaded. Reload it and try again.'
 
@@ -112,10 +111,10 @@ def test_version_required_is_localized_with_its_detail(project, language, expect
     assert expected in message and f'canvas_item:{item.id}:REVISION' in message
 
 
-def test_contract_messages_keep_detail_in_both_languages():
-    raised = 'canvas.update with position but no parentId is a move. Use canvas.move instead (add parentId only to change its group): DETAIL'
-    assert contract_message('use_canvas_move', 'zh-CN', raised) == \
-        'canvas.update 只带 position、不带 parentId 时是移动节点，请改用 canvas.move（如需换分组，再加 parentId）：DETAIL'
+def test_contract_messages_keep_fields_in_both_languages():
+    raised = contract_text('use_canvas_move', command='{"type":"canvas.move"}', cli='opendirector canvas move')
+    assert contract_message('use_canvas_move', 'zh-CN', raised) == ('canvas.update 只带 position、不带 parentId 时是移动节点，'
+        '请改用 canvas.move（如需换分组，再加 parentId）：{"type":"canvas.move"}；CLI：opendirector canvas move')
     assert contract_message('use_canvas_move', None, raised).startswith('canvas.update 只带')
     assert contract_message('use_canvas_move', 'en-US', raised) == raised
     assert contract_message('revision_conflict', 'zh-CN', '参考关系已被后续操作修改。') is None
@@ -141,8 +140,10 @@ def test_invalid_help_field_returns_code_fields_and_runnable_example():
         command_help(schema, 'payload.sepc', UUID(int=0))
     assert error.value.code == 'help_field_invalid'
     text = str(error.value)
-    assert 'nearest valid path: payload.spec' in text and 'fields at payload: positionSpace, spec, item, references' in text
+    assert 'Nearest valid path: payload.spec;' in text and 'fields at payload: positionSpace, spec, item, references;' in text
     assert 'opendirector canvas create-generation --help-field payload.spec' in text
+    chinese = contract_message('help_field_invalid', 'zh-CN', text)
+    assert chinese.startswith('字段路径 payload.sepc 无效。最近的合法路径：payload.spec；payload 层可用字段：positionSpace, spec, item, references；示例：')
     command_help(schema, 'payload.spec', UUID(int=0))
 
 
@@ -180,4 +181,12 @@ def test_nearest_help_path_prefers_the_valid_prefix():
     schema = COMMANDS['canvas.createGeneration'].model_json_schema()
     with pytest.raises(Exception) as error:
         command_help(schema, 'payload.spec.prompt.x', UUID(int=0))
-    assert 'nearest valid path: payload.spec@' in str(error.value)
+    assert 'Nearest valid path: payload.spec@' in str(error.value)
+
+
+@pytest.mark.parametrize('code', sorted(CONTRACT_MESSAGES))
+def test_chinese_templates_contain_no_english_prose(code):
+    import re
+    words = set(re.findall(r'[A-Za-z][\w.-]*', re.sub(r'\{\w+\}', '', CONTRACT_MESSAGES[code][0])))
+    assert words <= {'expectedVersions', 'query', 'object.get', 'object-id', 'ID', 'CLI', 'canvas.update', 'position',
+                     'parentId', 'canvas.move'}

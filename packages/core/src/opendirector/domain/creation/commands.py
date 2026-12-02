@@ -172,10 +172,11 @@ class CanvasPresentationUpdate(CanvasPlacement):
             entry = {'itemId': str(self.itemId), 'position': self.position.model_dump(mode='json'),
                      **({'positionSpace': self.positionSpace} if self.positionSpace else {})}
             items = json.dumps([entry], separators=(',', ':'))
-            detail = (f'{{"type":"canvas.move","payload":{{"items":{items}}},'
-                      f'"expectedVersions":[{{"objectType":"canvas_item","id":"{self.itemId}","revision":REVISION}}]}}; '
-                      f"CLI: opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:REVISION")
-            raise PydanticCustomError('use_canvas_move', '{message}', {'message': contract_text('use_canvas_move', detail)})
+            command = (f'{{"type":"canvas.move","payload":{{"items":{items}}},'
+                       f'"expectedVersions":[{{"objectType":"canvas_item","id":"{self.itemId}","revision":REVISION}}]}}')
+            cli = f"opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:REVISION"
+            raise PydanticCustomError('use_canvas_move', '{message}',
+                                      {'message': contract_text('use_canvas_move', command=command, cli=cli)})
         if (self.position is not None or self.preserveCanvasPosition) and 'parentId' not in self.model_fields_set:
             raise ValueError('An explicit reparent placement requires parentId')
         if self.preserveCanvasPosition and self.position is not None:
@@ -440,7 +441,7 @@ class CommandBase(Contract):
             revision = known.get((kind, identity))
             entries.append(f'{{"objectType":"{kind}","id":"{identity}","revision":{revision or "REVISION"}}}')
             options.append(f'--expected-version {kind}:{identity}:{revision or "REVISION"}')
-        return contract_text('version_required', f'expectedVersions += [{", ".join(entries)}]; CLI: {" ".join(options)}')
+        return contract_text('version_required', entries=', '.join(entries), options=' '.join(options))
 
 
 # HTTP/application contracts; Agent tool registration is a separate boundary.

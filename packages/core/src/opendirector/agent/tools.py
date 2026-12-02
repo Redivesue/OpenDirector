@@ -218,14 +218,14 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
         available = [*resolve(node).get('properties', {}), *(f'@{key}' for key in branches(resolve(node)))]
         command = resolve(schema).get('properties', {}).get('type', {}).get('const')
         target = nearest or (f'{level}.{available[0]}' if level and available else available[0] if available else '')
-        detail = (f'requested {requested!r}; nearest valid path: {nearest or "(none)"}; '
-                  f'fields at {level or "(top level)"}: {", ".join(available) or "(none)"}')
+        example = '-'
         if command and target:
             namespace, action = command.split('.', 1)
             kebab = lambda name: re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
-            detail += (f'; example: command_schema {{"type":"{command}","path":"{target}"}} | '
+            example = (f'command_schema {{"type":"{command}","path":"{target}"}} | '
                        f'opendirector {kebab(namespace)} {kebab(action)} --help-field {target}')
-        return ProjectError(contract_text('help_field_invalid', detail), code='help_field_invalid')
+        return ProjectError(contract_text('help_field_invalid', requested=requested, nearest=nearest or '-', level=level or '$',
+                                          fields=', '.join(available) or '-', example=example), code='help_field_invalid')
 
     node = schema
     remaining = path
