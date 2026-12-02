@@ -86,5 +86,3 @@ def test_a2_rate_limit_suggestion_does_not_imply_quota():
     from opendirector.integrations import generation_errors
     text = ' '.join(generation_errors._REASONS['rate_limit'])
     assert '额度' not in text, f'429 suggestion reads: {text!r}'
-
-
