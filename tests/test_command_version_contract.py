@@ -252,3 +252,27 @@ def test_cli_reports_mixed_update_with_split_code(monkeypatch, capsys):
     [error] = json.loads(capsys.readouterr().out)['error']
     assert error['code'] == 'split_canvas_update'
     assert f'opendirector canvas update --item-id {item_id} --title Renamed --expected-version' in error['reason']
+
+
+@pytest.mark.parametrize('title', ['a; CLI: b', 'a；CLI：b; step 2, with x'])
+def test_localized_split_hint_keeps_user_fields_exactly(project, monkeypatch, capsys, title):
+    from fastapi.testclient import TestClient
+    from opendirector_api.main import create_app
+    store, pid, session = project
+    item, _ = media(project)
+    expected = json.dumps({'itemId': str(item.id), 'title': title, 'locked': True}, separators=(',', ':'), ensure_ascii=False)
+    monkeypatch.setenv('OPENDIRECTOR_LANGUAGE', 'zh-CN')
+    monkeypatch.setattr('sys.argv', ['opendirector', '--project', str(pid), 'canvas', 'update', '--item-id', str(item.id),
+                                     '--position', '{"x":40,"y":60}', '--title', title, '--locked', 'true',
+                                     '--expected-version', f'canvas_item:{item.id}:{item.revision}'])
+    with pytest.raises(SystemExit):
+        cli.main()
+    [error] = json.loads(capsys.readouterr().out)['error']
+    assert error['reason'].startswith('canvas.update 同时修改了') and f'"payload":{expected}' in error['reason']
+    raw = dict(commandId=str(uuid4()), projectId=str(pid), type='canvas.update',
+               expectedVersions=[dict(objectType='canvas_item', id=str(item.id), revision=item.revision)],
+               payload=dict(itemId=str(item.id), position=dict(x=40, y=60), title=title, locked=True))
+    with TestClient(create_app(store.local), headers={'X-OpenDirector-Request': '1', 'X-OpenDirector-Session': session,
+                                                      'Accept-Language': 'zh-CN'}) as client:
+        body = client.post(f'/api/creation/projects/{pid}/commands', json=raw).json()
+    assert body['code'] == 'split_canvas_update' and body['detail'] == error['reason']

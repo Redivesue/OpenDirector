@@ -11,7 +11,7 @@ from .assets import AssetRef, MediaMetadata
 from .base import CanvasColor, Contract, Digest, GenerationKind, MediaKind, NonNegative, ObjectVersion, Point, Positive, Revision, digest, unique
 from .segment_run import SegmentRunPlan
 from .canvas import GroupAssembly, CanvasItem
-from .contract_messages import contract_text, kebab
+from .contract_messages import contract_error, contract_text, kebab
 from .editors import EditorDocument
 from .pipeline import PipelineCachePolicy, PipelineScope
 from opendirector.domain.rule_facts import PROMPT_MAX_LENGTH
@@ -194,8 +194,7 @@ class CanvasPresentationUpdate(CanvasPlacement):
             command = document('canvas.move', {'items': [entry]}, move_revision)
             cli = f"opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:{move_revision}"
             if not rest:
-                raise PydanticCustomError('use_canvas_move', '{message}',
-                                          {'message': contract_text('use_canvas_move', command=command, cli=cli)})
+                raise contract_error('use_canvas_move', command=command, cli=cli)
             payload = self.model_dump(mode='json', include={'itemId', *rest})
             update = document('canvas.update', payload, update_revision)
             options = ' '.join(f'--{kebab(name)} {shlex.quote(value if isinstance(value, str) else json.dumps(value))}'
@@ -203,9 +202,8 @@ class CanvasPresentationUpdate(CanvasPlacement):
             update_cli = (f'opendirector canvas update --item-id {self.itemId} {options} '
                           f'--expected-version canvas_item:{self.itemId}:{update_revision}')
             steps = ((update, update_cli), (command, cli)) if unlock else ((command, cli), (update, update_cli))
-            raise PydanticCustomError('split_canvas_update', '{message}', {'message': contract_text(
-                'split_canvas_update', fields=', '.join(rest), first=steps[0][0], first_cli=steps[0][1],
-                second=steps[1][0], second_cli=steps[1][1])})
+            raise contract_error('split_canvas_update', fields=', '.join(rest), first=steps[0][0], first_cli=steps[0][1],
+                                 second=steps[1][0], second_cli=steps[1][1])
         if (self.position is not None or self.preserveCanvasPosition) and 'parentId' not in self.model_fields_set:
             raise ValueError('An explicit reparent placement requires parentId')
         if self.preserveCanvasPosition and self.position is not None:

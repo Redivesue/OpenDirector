@@ -1,5 +1,7 @@
 import re
 
+from pydantic_core import PydanticCustomError
+
 CONTRACT_MESSAGES = {
     'version_required': (
         'expectedVersions 缺少本命令修改对象的当前版本。请读取每个对象的当前版本（query object.get --object-id ID），'
@@ -49,12 +51,20 @@ def contract_text(code: str, **fields: object) -> str:
     return CONTRACT_MESSAGES[code][1].format(**fields)
 
 
-def contract_message(code: str | None, language: str | None, message: str) -> str | None:
-    pattern = _PATTERNS.get(code or '')
-    match = pattern.fullmatch(message) if pattern else None
-    if match is None:
+def contract_error(code: str, **fields: str) -> PydanticCustomError:
+    return PydanticCustomError(code, '{message}', {'message': contract_text(code, **fields), 'fields': fields})
+
+
+def contract_message(code: str | None, language: str | None, message: str,
+                     fields: dict[str, str] | None = None) -> str | None:
+    if code not in CONTRACT_MESSAGES:
         return None
+    if fields is None:
+        match = _PATTERNS[code].fullmatch(message)
+        if match is None:
+            return None
+        fields = match.groupdict()
     primary = (language or '').strip().split(',', 1)[0].split(';', 1)[0].strip().lower()
     if primary and not primary.startswith('zh'):
         return message
-    return CONTRACT_MESSAGES[code][0].format(**match.groupdict())
+    return CONTRACT_MESSAGES[code][0].format(**fields)

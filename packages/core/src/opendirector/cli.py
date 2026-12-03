@@ -1199,9 +1199,10 @@ def main():
     except ValidationError as error:
         language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
         emit({"error": [{"field": ".".join(str(part) for part in item["loc"]),
-                         "reason": contract_message(item["type"], language, item["msg"]) or item["msg"],
+                         "reason": contract_message(item["type"], language, item["msg"],
+                                                    item.get("ctx", {}).get("fields")) or item["msg"],
                          **({"code": item["type"]} if item["type"] in CONTRACT_MESSAGES else {})}
-                        for item in error.errors(include_input=False, include_url=False, include_context=False)]})
+                        for item in error.errors(include_input=False, include_url=False)]})
         raise SystemExit(1)
     except (ProjectError, OSError, ValueError, httpx.HTTPError) as error:
         value = {"error": str(error)}
