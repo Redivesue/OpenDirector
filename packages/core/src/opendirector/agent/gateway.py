@@ -64,8 +64,8 @@ def _command_conflict(call_id: str) -> ToolResult:
         f'Reuse an operation ID only for identical retries. Omit --operation-id or pass a new UUID for changed input, '
         f'or run `{receipt_command}` to inspect the original operation receipt.'
         if receipt_command else
-        'Reuse an operation ID only for identical retries. Omit --operation-id or pass a new UUID for changed input, '
-        'or query receipt.get with the original operation ID to inspect its receipt.'
+        'Reuse a call ID only for identical retries. Use a new call ID for changed input, '
+        'or query receipt.get with the commandId from the original tool result to inspect its receipt.'
     )
     value: dict[str, JsonValue] = {
         'error': COMMAND_CONFLICT_ZH,

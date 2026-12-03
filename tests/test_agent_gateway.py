@@ -67,11 +67,42 @@ async def test_concurrent_replay_executes_once_and_conflicting_input_is_rejected
     assert conflict.error and conflict.error.startswith('工具调用标识被用于不同输入。')
     assert conflict.value['code'] == 'command_conflict'
     assert conflict.event('read')['code'] == 'command_conflict'
-    assert 'operation ID' in conflict.value['guidance']
+    assert 'call ID' in conflict.value['guidance']
+    assert 'commandId from the original tool result' in conflict.value['guidance']
     release.set()
     left, right = await asyncio.gather(first, replay)
     assert left.value == right.value == {'status': 'applied', 'commandId': 'same-id', 'modelSelections': {}}
     assert effects == ['same-id']
+    await gateway.close()
+
+
+@pytest.mark.anyio
+async def test_non_uuid_native_write_conflict_guides_receipt_lookup_by_original_command_id(tmp_path):
+    from opendirector.domain.creation.commands import parse_command
+    projects = CreationProjects(LocalProjects(tmp_path))
+    project_id = uuid4()
+    session = str(uuid4())
+    projects.execute(parse_command(dict(commandId=uuid4(), projectId=project_id, type='project.create', payload={'name': 'Native T2'})), source='ui')
+    projects.open(project_id, session)
+    business = AgentTools(projects, None, ModelConfigs(tmp_path))
+    run = RunContext(runtime='codex', project_id=project_id, turn_id=uuid4(), session=session,
+        directory=tmp_path, config=None, messages=[], selected_skills=[])
+    gateway = ToolGateway(business, run)
+
+    call_id = 'native-call-write-1'
+    first_args = {'type': 'asset.writeText', 'payload': {'name': 'draft.md', 'text': 'v1'}}
+    first = await gateway.call(call_id, 'execute_command', first_args)
+    assert first.error is None and first.value['status'] == 'applied'
+
+    changed_args = {'type': 'asset.writeText', 'payload': {'name': 'draft.md', 'text': 'v2'}}
+    conflict = await gateway.call(call_id, 'execute_command', changed_args)
+    assert conflict.error and conflict.value['code'] == 'command_conflict'
+    assert 'receiptCommand' not in conflict.value
+    assert 'commandId from the original tool result' in conflict.value['guidance']
+
+    looked_up = await gateway.call('native-lookup-1', 'query', {'type': 'receipt.get', 'objectId': first.value['commandId']})
+    assert looked_up.error is None and looked_up.value == first.value
+    assert len(projects.snapshot(project_id).assets) == 1
     await gateway.close()
 
 
