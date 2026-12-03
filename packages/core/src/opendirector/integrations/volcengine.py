@@ -46,11 +46,6 @@ DEFAULT_POLL_RETRY_DELAYS = (0.5, 1.0)
 
 
 async def retry_poll(operation, retry_delays=DEFAULT_POLL_RETRY_DELAYS):
-    """Retry transient or rate-limit failures during status polling of an existing remote job.
-
-    Terminal provider failures (including confirmed failed/cancelled/expired jobs) and
-    non-retryable client errors propagate immediately. Never used for job submission.
-    """
     for attempt in range(len(retry_delays) + 1):
         try:
             return await operation()

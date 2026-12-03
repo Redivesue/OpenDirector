@@ -178,7 +178,6 @@ ENGLISH_BY_CODE = {
     "missing_receipt": "No committed receipt was found for this command or operation ID.",
     "missing_object": "The requested item no longer exists.",
     "not_found": "The requested item no longer exists.",
-    "command_conflict": "This identifier was already used with different input. Use a new identifier.",
     "revision_conflict": "This item changed since it was loaded. Reload it and try again.",
     "preview_expired": "The preview expired. Generate it again.",
     "reference_invalid": "A reference is no longer valid. Select it again and retry.",

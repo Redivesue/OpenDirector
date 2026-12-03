@@ -65,7 +65,7 @@ CLI 输出 JSON。修改回执附带对应的 assetId、itemId、specId 及其�
 
 修改命令可在子命令前传 `--operation-id UUID`。相同身份及输入重试复用原回执，输入不同则以错误码 `command_conflict` 拒绝，并返回省略或更换 `--operation-id` 及查看原回执的指引（Agent 模式下附带 `receiptCommand` 与 `guidance`）。文件导入重放也核对登记文件的内容指纹。需要跨进程恢复暂存上传时，预先通过 `--session UUID` 保持相同会话身份。结果未知时先用 `opendirector --project PROJECT_UUID receipt show OPERATION_OR_COMMAND_UUID`（或 `query receipt.get --object-id UUID`）查询原操作回执，未找到已提交回执时返回 404 与错误码 `missing_receipt`。
 
-Pass `--operation-id UUID` before a write subcommand for idempotent retries. Replaying the same ID with identical input returns the original receipt; changing the input is rejected with `command_conflict`, actionable guidance, and a `receiptCommand` when an operation UUID is present. When an outcome is unknown, run `opendirector --project PROJECT_UUID receipt show OPERATION_OR_COMMAND_UUID` (or `query receipt.get --object-id UUID`) before deciding whether to submit a new operation; missing receipts return 404 with `missing_receipt`.
+Pass `--operation-id UUID` before a write subcommand for idempotent retries. Replaying the same ID with identical input returns the original receipt; changing the input is rejected with `command_conflict` (in Agent mode, with `guidance` and a `receiptCommand` when an operation UUID is present). When an outcome is unknown, run `opendirector --project PROJECT_UUID receipt show OPERATION_OR_COMMAND_UUID` (or `query receipt.get --object-id UUID`) before deciding whether to submit a new operation; missing receipts return 404 with `missing_receipt`.
 
 读取类查询 `job.get`、`object.get`、`canvas.status`、`job.status` 与 `receipt.get` 不占用本轮执行锁，因此等待任务或查询回执不会阻塞同轮其他工具调用。`job.status` 是 `job wait` 使用的批量查询：一次快照读取回答整组任务，并按需等待终态。
 

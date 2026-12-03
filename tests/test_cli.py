@@ -948,9 +948,39 @@ def test_cli_main_preserves_command_conflict_guidance_and_receipt_command_end_to
                 else:
                     assert body["error"].startswith("工具调用标识被用于不同输入。")
 
-                followup_args = ["--project", str(project_id), *shlex.split(body["receiptCommand"])[1:]]
+                followup_args = shlex.split(body["receiptCommand"])[1:]
                 looked_up = await asyncio.to_thread(run_cli, followup_args)
                 assert looked_up.returncode == 0, looked_up.stdout + looked_up.stderr
                 assert json.loads(looked_up.stdout) == first_receipt
 
     asyncio.run(exercise())
+
+
+def test_cli_main_preserves_http_duplicate_project_id_command_conflict_message(tmp_path, monkeypatch, capsys):
+    local = LocalProjects(tmp_path)
+    api = TestClient(create_app(local), headers={"X-OpenDirector-Request": "1"})
+    original_client = httpx.Client
+
+    def forward(request):
+        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
+        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
+
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
+                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    monkeypatch.setenv("OPENDIRECTOR_LANGUAGE", "en-US")
+
+    project_id = str(uuid4())
+    monkeypatch.setattr(sys, "argv", ["opendirector", "--project", project_id, "project", "create", "--name", "First"])
+    with pytest.raises(SystemExit) as created:
+        cli.main()
+    assert created.value.code == 0
+    capsys.readouterr()
+
+    monkeypatch.setattr(sys, "argv", ["opendirector", "--project", project_id, "project", "create", "--name", "Duplicate"])
+    with pytest.raises(SystemExit) as exited:
+        cli.main()
+    assert exited.value.code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {"error": "This project ID is already in use.", "code": "command_conflict"}

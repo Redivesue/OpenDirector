@@ -53,7 +53,6 @@ COMMAND_CONFLICT_ZH = (
 
 
 def _command_conflict(call_id: str) -> ToolResult:
-    """Structured rejection when a call/operation ID is reused with changed input."""
     receipt_command = None
     if call_id.startswith('cli:'):
         raw = call_id.removeprefix('cli:')

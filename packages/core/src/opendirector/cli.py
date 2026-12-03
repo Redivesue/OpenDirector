@@ -526,8 +526,6 @@ TAKE_OVER_HINT = {
 
 
 class _CliCallError(ProjectError):
-    """Preserve structured CLI guidance returned by the Agent gateway."""
-
     def __init__(self, message: str, status: int = 400, *, code: str | None = None,
                  guidance: str | None = None, receipt_command: str | None = None):
         super().__init__(message, status, code=code)
