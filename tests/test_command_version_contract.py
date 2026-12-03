@@ -1,4 +1,5 @@
 import json
+import shlex
 from uuid import UUID, uuid4
 
 import pytest
@@ -206,8 +207,11 @@ def test_position_only_update_still_points_to_a_single_move():
     assert issue['type'] == 'use_canvas_move' and 'canvas.update' not in issue['msg'].split('Use canvas.move instead')[1]
 
 
-@pytest.mark.parametrize('locked_before, locked_after, first', [(False, True, 'canvas.move'), (True, False, 'canvas.update')])
-def test_mixed_update_is_split_and_both_steps_apply(project, locked_before, locked_after, first):
+@pytest.mark.parametrize('locked_before, locked_after, first, title', [
+    (False, True, 'canvas.move', 'Hero shot'), (True, False, 'canvas.update', 'Hero shot'),
+    (False, True, 'canvas.move', 'NEXT_REVISION'), (True, False, 'canvas.update', 'REVISION'),
+])
+def test_mixed_update_is_split_and_both_steps_apply(project, locked_before, locked_after, first, title):
     import re
     store, pid, session = project
     item, _ = media(project)
@@ -215,21 +219,26 @@ def test_mixed_update_is_split_and_both_steps_apply(project, locked_before, lock
         assert send(store, pid, 'canvas.update', session=session, versions=[ver('canvas_item', item)],
                     itemId=item.id, locked=True).status == 'applied'
         item = next(i for i in store.snapshot(pid).canvasItems if i.id == item.id)
-    issue = _update_error(item.id, title='Hero shot', locked=locked_after)
+    issue = _update_error(item.id, title=title, locked=locked_after)
     assert issue['type'] == 'split_canvas_update' and 'position and title, locked' in issue['msg']
     steps = re.search(r'Step 1: (\{.*?\}); CLI: .*?\(NEXT_REVISION\): (\{.*?\}); CLI: ', issue['msg']).groups()
-    assert json.loads(steps[0].replace('NEXT_REVISION', '0').replace('REVISION', '0'))['type'] == first
+    def fill(step, placeholder, revision):
+        filled, count = re.subn(f'"revision":{placeholder}}}', f'"revision":{revision}}}', step)
+        assert count == 1, step
+        return json.loads(filled)
+    assert fill(steps[0], 'REVISION', 0)['type'] == first
     revision = item.revision
     for step, placeholder in zip(steps, ('REVISION', 'NEXT_REVISION')):
-        document = json.loads(step.replace(placeholder, str(revision)))
+        document = fill(step, placeholder, revision)
+        assert document['type'] != 'canvas.update' or document['payload']['title'] == title
         receipt = store.execute(parse_command({**document, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
         assert receipt.status == 'applied', receipt
         revision = next(change.revision for change in receipt.changed if change.id == item.id)
     final = next(i for i in store.snapshot(pid).canvasItems if i.id == item.id)
-    assert (final.position.x, final.position.y, final.title, final.locked) == (40, 60, 'Hero shot', locked_after)
+    assert (final.position.x, final.position.y, final.title, final.locked) == (40, 60, title, locked_after)
     chinese = contract_message('split_canvas_update', 'zh-CN', issue['msg'])
     assert chinese.startswith('canvas.update 同时修改了 position 和 title, locked，但没有 parentId')
-    assert f"--title 'Hero shot' --locked {json.dumps(locked_after)} --expected-version" in chinese
+    assert f"--title {shlex.quote(title)} --locked {json.dumps(locked_after)} --expected-version" in chinese
 
 
 def test_cli_reports_mixed_update_with_split_code(monkeypatch, capsys):

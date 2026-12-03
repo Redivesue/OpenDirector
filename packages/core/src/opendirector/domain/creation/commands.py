@@ -180,29 +180,28 @@ class CanvasPresentationUpdate(CanvasPlacement):
     @model_validator(mode='after')
     def validate_placement(self):
         if self.position is not None and not self.preserveCanvasPosition and 'parentId' not in self.model_fields_set:
+            def document(kind, payload, revision):
+                body = json.dumps({'type': kind, 'payload': payload}, separators=(',', ':'), ensure_ascii=False)
+                return (f'{body[:-1]},"expectedVersions":[{{"objectType":"canvas_item",'
+                        f'"id":"{self.itemId}","revision":{revision}}}]}}')
             entry = {'itemId': str(self.itemId), 'position': self.position.model_dump(mode='json'),
                      **({'positionSpace': self.positionSpace} if self.positionSpace else {})}
             items = json.dumps([entry], separators=(',', ':'))
-            command = (f'{{"type":"canvas.move","payload":{{"items":{items}}},'
-                       f'"expectedVersions":[{{"objectType":"canvas_item","id":"{self.itemId}","revision":REVISION}}]}}')
-            cli = f"opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:REVISION"
             rest = [name for name in type(self).model_fields if name in self.model_fields_set
                     and name not in {'itemId', 'position', 'positionSpace'}]
+            unlock = bool(rest) and self.locked is False
+            move_revision, update_revision = ('NEXT_REVISION', 'REVISION') if unlock else ('REVISION', 'NEXT_REVISION')
+            command = document('canvas.move', {'items': [entry]}, move_revision)
+            cli = f"opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:{move_revision}"
             if not rest:
                 raise PydanticCustomError('use_canvas_move', '{message}',
                                           {'message': contract_text('use_canvas_move', command=command, cli=cli)})
             payload = self.model_dump(mode='json', include={'itemId', *rest})
-            unlock = self.locked is False
-            revision = 'REVISION' if unlock else 'NEXT_REVISION'
-            update = json.dumps({'type': 'canvas.update', 'payload': payload, 'expectedVersions': [
-                {'objectType': 'canvas_item', 'id': str(self.itemId), 'revision': revision}]},
-                separators=(',', ':'), ensure_ascii=False).replace(f'"{revision}"', revision)
+            update = document('canvas.update', payload, update_revision)
             options = ' '.join(f'--{kebab(name)} {shlex.quote(value if isinstance(value, str) else json.dumps(value))}'
                                for name, value in payload.items() if name != 'itemId')
             update_cli = (f'opendirector canvas update --item-id {self.itemId} {options} '
-                          f'--expected-version canvas_item:{self.itemId}:{revision}')
-            if unlock:
-                command, cli = command.replace('REVISION', 'NEXT_REVISION'), cli.replace('REVISION', 'NEXT_REVISION')
+                          f'--expected-version canvas_item:{self.itemId}:{update_revision}')
             steps = ((update, update_cli), (command, cli)) if unlock else ((command, cli), (update, update_cli))
             raise PydanticCustomError('split_canvas_update', '{message}', {'message': contract_text(
                 'split_canvas_update', fields=', '.join(rest), first=steps[0][0], first_cli=steps[0][1],
