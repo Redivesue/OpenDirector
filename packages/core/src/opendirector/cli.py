@@ -16,7 +16,6 @@ import inspect
 import json
 import os
 from pathlib import Path
-import re
 import socket
 import shlex
 import subprocess
@@ -37,7 +36,7 @@ from opendirector.domain.creation.assets import (
     ASSET_DOWNLOAD_ENGLISH, ASSET_REVISION_HEADER, AssetDownloadFile, AssetDownloadReceipt,
 )
 from opendirector.domain.creation.commands import COMMAND_MODELS, command_fingerprint, parse_command
-from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, kebab
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.domain.url_import import url_import_error, url_import_message
@@ -72,10 +71,6 @@ GROUP_HELP = {
     "creation": "Apply multiple project operations atomically.",
 }
 groups: dict[str, typer.Typer] = {}
-
-
-def kebab(name: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "-", name).replace("_", "-").lower()
 
 
 def group(name: str) -> typer.Typer:

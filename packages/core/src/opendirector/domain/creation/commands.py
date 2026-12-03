@@ -1,6 +1,5 @@
 """Shared HTTP/Agent command and query schemas. No operation is executed here."""
 import json
-import re
 import shlex
 from typing import Annotated, Literal, Union
 from uuid import UUID
@@ -12,7 +11,7 @@ from .assets import AssetRef, MediaMetadata
 from .base import CanvasColor, Contract, Digest, GenerationKind, MediaKind, NonNegative, ObjectVersion, Point, Positive, Revision, digest, unique
 from .segment_run import SegmentRunPlan
 from .canvas import GroupAssembly, CanvasItem
-from .contract_messages import contract_text
+from .contract_messages import contract_text, kebab
 from .editors import EditorDocument
 from .pipeline import PipelineCachePolicy, PipelineScope
 from opendirector.domain.rule_facts import PROMPT_MAX_LENGTH
@@ -193,15 +192,21 @@ class CanvasPresentationUpdate(CanvasPlacement):
                 raise PydanticCustomError('use_canvas_move', '{message}',
                                           {'message': contract_text('use_canvas_move', command=command, cli=cli)})
             payload = self.model_dump(mode='json', include={'itemId', *rest})
+            unlock = self.locked is False
+            revision = 'REVISION' if unlock else 'NEXT_REVISION'
             update = json.dumps({'type': 'canvas.update', 'payload': payload, 'expectedVersions': [
-                {'objectType': 'canvas_item', 'id': str(self.itemId), 'revision': 'MOVED_REVISION'}]},
-                separators=(',', ':'), ensure_ascii=False).replace('"MOVED_REVISION"', 'MOVED_REVISION')
-            options = ' '.join(f'--{re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()} {shlex.quote(value if isinstance(value, str) else json.dumps(value))}'
+                {'objectType': 'canvas_item', 'id': str(self.itemId), 'revision': revision}]},
+                separators=(',', ':'), ensure_ascii=False).replace(f'"{revision}"', revision)
+            options = ' '.join(f'--{kebab(name)} {shlex.quote(value if isinstance(value, str) else json.dumps(value))}'
                                for name, value in payload.items() if name != 'itemId')
             update_cli = (f'opendirector canvas update --item-id {self.itemId} {options} '
-                          f'--expected-version canvas_item:{self.itemId}:MOVED_REVISION')
+                          f'--expected-version canvas_item:{self.itemId}:{revision}')
+            if unlock:
+                command, cli = command.replace('REVISION', 'NEXT_REVISION'), cli.replace('REVISION', 'NEXT_REVISION')
+            steps = ((update, update_cli), (command, cli)) if unlock else ((command, cli), (update, update_cli))
             raise PydanticCustomError('split_canvas_update', '{message}', {'message': contract_text(
-                'split_canvas_update', fields=', '.join(rest), command=command, cli=cli, update=update, update_cli=update_cli)})
+                'split_canvas_update', fields=', '.join(rest), first=steps[0][0], first_cli=steps[0][1],
+                second=steps[1][0], second_cli=steps[1][1])})
         if (self.position is not None or self.preserveCanvasPosition) and 'parentId' not in self.model_fields_set:
             raise ValueError('An explicit reparent placement requires parentId')
         if self.preserveCanvasPosition and self.position is not None:

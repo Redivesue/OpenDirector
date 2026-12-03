@@ -15,11 +15,11 @@ CONTRACT_MESSAGES = {
         '(add parentId only to change its group): {command}; CLI: {cli}',
     ),
     'split_canvas_update': (
-        'canvas.update 同时修改了 position 和 {fields}，但没有 parentId；位置只能用 canvas.move 修改。请分两步提交，'
-        '先移动：{command}；CLI：{cli}；再用第一步回执中该节点的新版本（MOVED_REVISION）提交其余字段：{update}；CLI：{update_cli}',
+        'canvas.update 同时修改了 position 和 {fields}，但没有 parentId；位置只能用 canvas.move 修改。请按顺序提交两条命令。'
+        '第 1 步：{first}；CLI：{first_cli}；第 2 步使用第 1 步回执中该节点的新版本（NEXT_REVISION）：{second}；CLI：{second_cli}',
         'canvas.update changes position and {fields} without parentId; position changes go through canvas.move. '
-        'Send two commands. First move: {command}; CLI: {cli}; then send the other fields with the node revision '
-        'from the first receipt (MOVED_REVISION): {update}; CLI: {update_cli}',
+        'Send two commands in order. Step 1: {first}; CLI: {first_cli}; step 2, with the node revision from the step 1 '
+        'receipt (NEXT_REVISION): {second}; CLI: {second_cli}',
     ),
     'revision_conflict': (
         '内容在读取后已被修改：当前版本为 {current}，提供的是 {expected}。请重新读取后再试。',
@@ -39,6 +39,10 @@ def _pattern(template: str) -> re.Pattern:
 
 
 _PATTERNS = {code: _pattern(texts[1]) for code, texts in CONTRACT_MESSAGES.items()}
+
+
+def kebab(name: str) -> str:
+    return re.sub(r'(?<!^)(?=[A-Z])', '-', name).replace('_', '-').lower()
 
 
 def contract_text(code: str, **fields: object) -> str:

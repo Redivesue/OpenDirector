@@ -189,7 +189,7 @@ def test_chinese_templates_contain_no_english_prose(code):
     import re
     words = set(re.findall(r'[A-Za-z][\w.-]*', re.sub(r'\{\w+\}', '', CONTRACT_MESSAGES[code][0])))
     assert words <= {'expectedVersions', 'query', 'object.get', 'object-id', 'ID', 'CLI', 'canvas.update', 'position',
-                     'parentId', 'canvas.move', 'MOVED_REVISION'}
+                     'parentId', 'canvas.move', 'NEXT_REVISION'}
 
 
 def _update_error(item_id, **payload):
@@ -206,25 +206,30 @@ def test_position_only_update_still_points_to_a_single_move():
     assert issue['type'] == 'use_canvas_move' and 'canvas.update' not in issue['msg'].split('Use canvas.move instead')[1]
 
 
-def test_mixed_update_is_split_and_both_steps_apply(project):
+@pytest.mark.parametrize('locked_before, locked_after, first', [(False, True, 'canvas.move'), (True, False, 'canvas.update')])
+def test_mixed_update_is_split_and_both_steps_apply(project, locked_before, locked_after, first):
     import re
     store, pid, session = project
     item, _ = media(project)
-    issue = _update_error(item.id, title='Hero shot', locked=True)
+    if locked_before:
+        assert send(store, pid, 'canvas.update', session=session, versions=[ver('canvas_item', item)],
+                    itemId=item.id, locked=True).status == 'applied'
+        item = next(i for i in store.snapshot(pid).canvasItems if i.id == item.id)
+    issue = _update_error(item.id, title='Hero shot', locked=locked_after)
     assert issue['type'] == 'split_canvas_update' and 'position and title, locked' in issue['msg']
-    move, update = re.search(r'First move: (\{.*?\}); CLI: .*?\(MOVED_REVISION\): (\{.*?\}); CLI: ', issue['msg']).groups()
-    move = json.loads(move.replace('REVISION', str(item.revision)))
-    moved = store.execute(parse_command({**move, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
-    assert moved.status == 'applied', moved
-    revision = next(change.revision for change in moved.changed if change.id == item.id)
-    update = json.loads(update.replace('MOVED_REVISION', str(revision)))
-    updated = store.execute(parse_command({**update, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
-    assert updated.status == 'applied', updated
+    steps = re.search(r'Step 1: (\{.*?\}); CLI: .*?\(NEXT_REVISION\): (\{.*?\}); CLI: ', issue['msg']).groups()
+    assert json.loads(steps[0].replace('NEXT_REVISION', '0').replace('REVISION', '0'))['type'] == first
+    revision = item.revision
+    for step, placeholder in zip(steps, ('REVISION', 'NEXT_REVISION')):
+        document = json.loads(step.replace(placeholder, str(revision)))
+        receipt = store.execute(parse_command({**document, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
+        assert receipt.status == 'applied', receipt
+        revision = next(change.revision for change in receipt.changed if change.id == item.id)
     final = next(i for i in store.snapshot(pid).canvasItems if i.id == item.id)
-    assert (final.position.x, final.position.y, final.title, final.locked) == (40, 60, 'Hero shot', True)
+    assert (final.position.x, final.position.y, final.title, final.locked) == (40, 60, 'Hero shot', locked_after)
     chinese = contract_message('split_canvas_update', 'zh-CN', issue['msg'])
     assert chinese.startswith('canvas.update 同时修改了 position 和 title, locked，但没有 parentId')
-    assert "--title 'Hero shot' --locked true --expected-version" in chinese
+    assert f"--title 'Hero shot' --locked {json.dumps(locked_after)} --expected-version" in chinese
 
 
 def test_cli_reports_mixed_update_with_split_code(monkeypatch, capsys):

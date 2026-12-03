@@ -2,7 +2,6 @@
 import asyncio
 from opendirector.application.model_availability import ModelAvailability
 import difflib
-import re
 import shutil
 from pathlib import Path
 from typing import get_args
@@ -21,7 +20,7 @@ from opendirector.application.voice_library import VoiceLibrary
 from opendirector.domain.creation.assets import AssetDownloadFile, AssetProvenance
 from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
-from opendirector.domain.creation.contract_messages import contract_text
+from opendirector.domain.creation.contract_messages import contract_text, kebab
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.rule_facts import MAX_REFERENCES
@@ -226,7 +225,6 @@ def command_help(schema: dict, path: str, project_id: UUID) -> dict:
         example = '-'
         if command and target:
             namespace, action = command.split('.', 1)
-            kebab = lambda name: re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
             example = (f'command_schema {{"type":"{command}","path":"{target}"}} | '
                        f'opendirector {kebab(namespace)} {kebab(action)} --help-field {target}')
         return ProjectError(contract_text('help_field_invalid', requested=requested, nearest=nearest or '-', level=level or '$',
