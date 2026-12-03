@@ -522,7 +522,7 @@ class CommitLog:
         records = self.records(project_id)
         found = next((record.receipt for record in records if str(record.command.commandId) == str(command_id)), None)
         if found is None:
-            raise ProjectError('没有该命令的已提交回执。', 404)
+            raise ProjectError('没有该命令的已提交回执。', 404, code='missing_receipt')
         return found.model_copy(deep=True)
 
     def changes(self, project_id, *, after=0, limit=100):

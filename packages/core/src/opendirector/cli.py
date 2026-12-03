@@ -59,6 +59,7 @@ GROUP_HELP = {
     "canvas": "Display, arrange, hide and configure canvas items.",
     "video": "Create video generation nodes or trim a source video.",
     "job": "Inspect, wait for, cancel or recover generation jobs.",
+    "receipt": "Inspect persisted receipts for earlier commands or operation IDs.",
     "artifact": "Register files from the active agent execution directory.",
     "generation-spec": "Create, edit and restore generation settings and prompts.",
     "reference": "Add, update, restore or remove generation input references.",
@@ -1347,6 +1348,15 @@ def job_wait(ctx: typer.Context, job_ids: Annotated[list[UUID] | None, typer.Arg
             raise typer.Exit(2)
 
 
+@group("receipt").command("show", help="Read the persisted receipt for a command ID or this turn's --operation-id.")
+def receipt_show(ctx: typer.Context,
+                 operation_id: Annotated[UUID, typer.Argument(help="Command ID or operation ID from an earlier attempt.")]):
+    client = ctx.obj
+    client.command = ctx.command_path
+    emit(client.query("receipt.get", objectId=str(operation_id)) if client.live
+         else client.request("GET", client.path(f"/receipts/{operation_id}")))
+
+
 @app.command("capabilities", help="List every business command with its required fields; one call replaces per-command --help discovery.")
 def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only names, summaries and required fields.")] = False):
     from typing import get_args
@@ -1547,6 +1557,14 @@ def main():
             translated = timeline_error_message(error.code, language)
             if not language.lower().startswith('zh'):
                 translated = translated or ASSET_DOWNLOAD_ENGLISH.get(error.code)
+                if translated is None and error.code == 'missing_receipt':
+                    translated = 'No committed receipt was found for this command or operation ID.'
+                elif translated is None and error.code == 'command_conflict' and any('\u3400' <= ch <= '\u9fff' for ch in str(error)):
+                    translated = (
+                        'This project ID is already in use.' if str(error) == '该工程标识已经使用。' else
+                        'This operation ID was already used with different input. Omit --operation-id or pass a new UUID '
+                        'for changed input, or run `opendirector receipt show <operation-id>` to inspect the original receipt.'
+                    )
             value['error'] = (translated or url_import_message(error.code, language, str(error))
                               or contract_message(error.code, language, str(error)) or str(error))
         emit(value)

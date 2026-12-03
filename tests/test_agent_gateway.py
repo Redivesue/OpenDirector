@@ -64,11 +64,54 @@ async def test_concurrent_replay_executes_once_and_conflicting_input_is_rejected
     await entered.wait()
     replay = asyncio.create_task(gateway.call('same-id', 'read_project', {}))
     conflict = await gateway.call('same-id', 'read', {'path': 'different'})
-    assert conflict.error == '工具调用标识被用于不同输入。'
+    assert conflict.error and conflict.error.startswith('工具调用标识被用于不同输入。')
+    assert conflict.value['code'] == 'command_conflict'
+    assert conflict.event('read')['code'] == 'command_conflict'
+    assert 'operation ID' in conflict.value['guidance']
     release.set()
     left, right = await asyncio.gather(first, replay)
     assert left.value == right.value == {'status': 'applied', 'commandId': 'same-id', 'modelSelections': {}}
     assert effects == ['same-id']
+    await gateway.close()
+
+
+@pytest.mark.anyio
+async def test_cli_call_id_conflict_guides_receipt_lookup_without_duplicate_writes(tmp_path):
+    from opendirector.domain.creation.commands import parse_command
+    projects = CreationProjects(LocalProjects(tmp_path))
+    project_id = uuid4()
+    session = str(uuid4())
+    projects.execute(parse_command(dict(commandId=uuid4(), projectId=project_id, type='project.create', payload={'name': 'T2'})), source='ui')
+    projects.open(project_id, session)
+    business = AgentTools(projects, None, ModelConfigs(tmp_path))
+    run = RunContext(runtime='codex', project_id=project_id, turn_id=uuid4(), session=session,
+        directory=tmp_path, config=None, messages=[], selected_skills=[])
+    gateway = ToolGateway(business, run)
+
+    operation_id = uuid4()
+    call_id = f'cli:{operation_id}'
+    first_args = {'type': 'asset.writeText', 'payload': {'name': 'original.md', 'text': 'hello'}}
+    first = await gateway.call(call_id, 'execute_command', first_args)
+    assert first.error is None and first.value['status'] == 'applied'
+
+    replay = await gateway.call(call_id, 'execute_command', first_args)
+    assert replay.error is None and replay.value == first.value
+
+    changed_args = {'type': 'asset.writeText', 'payload': {'name': 'modified.md', 'text': 'changed'}}
+    conflict = await gateway.call(call_id, 'execute_command', changed_args)
+    assert conflict.error and conflict.value['code'] == 'command_conflict'
+    assert conflict.event('opendirector asset write-text')['code'] == 'command_conflict'
+    assert conflict.value['receiptCommand'] == f'opendirector receipt show {operation_id}'
+    assert f'opendirector receipt show {operation_id}' in conflict.value['guidance']
+
+    by_op = await gateway.call('lookup-op', 'query', {'type': 'receipt.get', 'objectId': str(operation_id)})
+    assert by_op.error is None and by_op.value == first.value
+    by_command = await gateway.call('lookup-cmd', 'query', {'type': 'receipt.get', 'objectId': first.value['commandId']})
+    assert by_command.error is None and by_command.value == first.value
+
+    missing = await gateway.call('lookup-missing', 'query', {'type': 'receipt.get', 'objectId': str(uuid4())})
+    assert missing.error and missing.value['code'] == 'missing_receipt'
+    assert len(projects.snapshot(project_id).assets) == 1
     await gateway.close()
 
 

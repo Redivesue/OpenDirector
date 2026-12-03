@@ -828,3 +828,57 @@ def test_revision_scoped_object_queries_use_head_snapshot_before_shared_records(
         canvas.query_snapshot(ObjectQuery(
             queryId=uuid4(), type="job.get", projectId=project_id, objectId=UUID(first_id), revision=3))
     assert not_a_job.value.issue.code == "missing_object"
+
+
+@pytest.mark.parametrize("live", [False, True], ids=["http", "agent"])
+def test_receipt_show_works_in_http_and_agent_modes_and_reports_missing_receipt(tmp_path, monkeypatch, live):
+    import asyncio
+    from opendirector.agent.tools import AgentTools
+    from opendirector.infrastructure.creation_projects import CreationProjects
+
+    local = LocalProjects(tmp_path)
+    projects = CreationProjects(local)
+    api = TestClient(create_app(local), headers={"X-OpenDirector-Request": "1"})
+    original_client = httpx.Client
+
+    def forward(request):
+        response = api.request(request.method, request.url.path, headers=dict(request.headers), content=request.read())
+        return httpx.Response(response.status_code, headers=response.headers, content=response.content)
+
+    monkeypatch.setattr(cli.httpx, "Client", lambda **kwargs:
+                        original_client(**kwargs, transport=httpx.MockTransport(forward)))
+    project_id, turn_id, operation_id = uuid4(), uuid4(), uuid4()
+    runner = CliRunner()
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_SOCKET", raising=False)
+    monkeypatch.delenv("OPENDIRECTOR_AGENT_HOST", raising=False)
+    created = runner.invoke(cli.app, ["--project", str(project_id), "project", "create", "--name", "Receipts"])
+    assert created.exit_code == 0, created.output
+
+    if live:
+        session = str(uuid4())
+        projects.open(project_id, session)
+        business = AgentTools(projects, None, ModelConfigs(tmp_path))
+        monkeypatch.setenv("OPENDIRECTOR_AGENT_SOCKET", "in-process-test")
+        monkeypatch.setattr(cli.Client, "call", lambda self, name, arguments, *, identity=None:
+            asyncio.run(business.execute(project_id, turn_id, session, f"cli:{identity or uuid4()}",
+                                         name, arguments, roots=[], config=None, native_runtime="codex")))
+
+    applied = runner.invoke(cli.app, [
+        "--project", str(project_id), "--operation-id", str(operation_id),
+        "asset", "write-text", "--name", "receipt.md", "--text", "hello receipt",
+    ])
+    assert applied.exit_code == 0, applied.output
+    receipt = json.loads(applied.output)
+    assert receipt["status"] == "applied"
+
+    looked_up = runner.invoke(cli.app, ["--project", str(project_id), "receipt", "show", str(operation_id)])
+    assert looked_up.exit_code == 0, looked_up.output
+    assert json.loads(looked_up.output) == receipt
+
+    missing = runner.invoke(cli.app, ["--project", str(project_id), "receipt", "show", str(uuid4())])
+    assert missing.exit_code == 1
+    assert isinstance(missing.exception, ProjectError) and missing.exception.code == "missing_receipt"
+
+    caps = json.loads(runner.invoke(cli.app, ["capabilities", "--compact"]).output)
+    assert "receipt.get" in caps["queries"]
+    assert any(entry["command"] == "receipt show" for entry in caps["commands"])

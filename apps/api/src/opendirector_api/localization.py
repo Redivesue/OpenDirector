@@ -174,6 +174,8 @@ ENGLISH_BY_CODE = {
     "chat_incomplete_response": "The model response did not finish normally (it may have hit a length limit or content filter). Any generated content has been preserved.",
     "invalid_input": "The request is invalid. Check the required fields and their formats.",
     "invalid_project": "The project or asset identifier is invalid.",
+    "command_conflict": "This operation ID was already used with different input. Use a new operation ID for changed input, or inspect the original receipt.",
+    "missing_receipt": "No committed receipt was found for this command or operation ID.",
     "missing_object": "The requested item no longer exists.",
     "not_found": "The requested item no longer exists.",
     "command_conflict": "This identifier was already used with different input. Use a new identifier.",
