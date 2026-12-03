@@ -189,4 +189,52 @@ def test_chinese_templates_contain_no_english_prose(code):
     import re
     words = set(re.findall(r'[A-Za-z][\w.-]*', re.sub(r'\{\w+\}', '', CONTRACT_MESSAGES[code][0])))
     assert words <= {'expectedVersions', 'query', 'object.get', 'object-id', 'ID', 'CLI', 'canvas.update', 'position',
-                     'parentId', 'canvas.move'}
+                     'parentId', 'canvas.move', 'MOVED_REVISION'}
+
+
+def _update_error(item_id, **payload):
+    with pytest.raises(ValidationError) as error:
+        parse_command(dict(commandId=uuid4(), projectId=uuid4(), type='canvas.update',
+                           expectedVersions=[dict(objectType='canvas_item', id=item_id, revision=1)],
+                           payload=dict(itemId=item_id, position=dict(x=40, y=60), **payload)))
+    [issue] = [issue for issue in error.value.errors() if issue['type'] in CONTRACT_MESSAGES]
+    return issue
+
+
+def test_position_only_update_still_points_to_a_single_move():
+    issue = _update_error(uuid4())
+    assert issue['type'] == 'use_canvas_move' and 'canvas.update' not in issue['msg'].split('Use canvas.move instead')[1]
+
+
+def test_mixed_update_is_split_and_both_steps_apply(project):
+    import re
+    store, pid, session = project
+    item, _ = media(project)
+    issue = _update_error(item.id, title='Hero shot', locked=True)
+    assert issue['type'] == 'split_canvas_update' and 'position and title, locked' in issue['msg']
+    move, update = re.search(r'First move: (\{.*?\}); CLI: .*?\(MOVED_REVISION\): (\{.*?\}); CLI: ', issue['msg']).groups()
+    move = json.loads(move.replace('REVISION', str(item.revision)))
+    moved = store.execute(parse_command({**move, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
+    assert moved.status == 'applied', moved
+    revision = next(change.revision for change in moved.changed if change.id == item.id)
+    update = json.loads(update.replace('MOVED_REVISION', str(revision)))
+    updated = store.execute(parse_command({**update, 'commandId': str(uuid4()), 'projectId': str(pid)}), session=session)
+    assert updated.status == 'applied', updated
+    final = next(i for i in store.snapshot(pid).canvasItems if i.id == item.id)
+    assert (final.position.x, final.position.y, final.title, final.locked) == (40, 60, 'Hero shot', True)
+    chinese = contract_message('split_canvas_update', 'zh-CN', issue['msg'])
+    assert chinese.startswith('canvas.update 同时修改了 position 和 title, locked，但没有 parentId')
+    assert "--title 'Hero shot' --locked true --expected-version" in chinese
+
+
+def test_cli_reports_mixed_update_with_split_code(monkeypatch, capsys):
+    item_id = uuid4()
+    monkeypatch.setenv('OPENDIRECTOR_LANGUAGE', 'en-US')
+    monkeypatch.setattr('sys.argv', ['opendirector', '--project', str(uuid4()), 'canvas', 'update', '--item-id', str(item_id),
+                                     '--position', '{"x":1,"y":2}', '--title', 'Renamed',
+                                     '--expected-version', f'canvas_item:{item_id}:1'])
+    with pytest.raises(SystemExit):
+        cli.main()
+    [error] = json.loads(capsys.readouterr().out)['error']
+    assert error['code'] == 'split_canvas_update'
+    assert f'opendirector canvas update --item-id {item_id} --title Renamed --expected-version' in error['reason']

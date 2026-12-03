@@ -1,5 +1,7 @@
 """Shared HTTP/Agent command and query schemas. No operation is executed here."""
 import json
+import re
+import shlex
 from typing import Annotated, Literal, Union
 from uuid import UUID
 
@@ -185,8 +187,21 @@ class CanvasPresentationUpdate(CanvasPlacement):
             command = (f'{{"type":"canvas.move","payload":{{"items":{items}}},'
                        f'"expectedVersions":[{{"objectType":"canvas_item","id":"{self.itemId}","revision":REVISION}}]}}')
             cli = f"opendirector canvas move --items '{items}' --expected-version canvas_item:{self.itemId}:REVISION"
-            raise PydanticCustomError('use_canvas_move', '{message}',
-                                      {'message': contract_text('use_canvas_move', command=command, cli=cli)})
+            rest = [name for name in type(self).model_fields if name in self.model_fields_set
+                    and name not in {'itemId', 'position', 'positionSpace'}]
+            if not rest:
+                raise PydanticCustomError('use_canvas_move', '{message}',
+                                          {'message': contract_text('use_canvas_move', command=command, cli=cli)})
+            payload = self.model_dump(mode='json', include={'itemId', *rest})
+            update = json.dumps({'type': 'canvas.update', 'payload': payload, 'expectedVersions': [
+                {'objectType': 'canvas_item', 'id': str(self.itemId), 'revision': 'MOVED_REVISION'}]},
+                separators=(',', ':'), ensure_ascii=False).replace('"MOVED_REVISION"', 'MOVED_REVISION')
+            options = ' '.join(f'--{re.sub(r"(?<!^)(?=[A-Z])", "-", name).lower()} {shlex.quote(value if isinstance(value, str) else json.dumps(value))}'
+                               for name, value in payload.items() if name != 'itemId')
+            update_cli = (f'opendirector canvas update --item-id {self.itemId} {options} '
+                          f'--expected-version canvas_item:{self.itemId}:MOVED_REVISION')
+            raise PydanticCustomError('split_canvas_update', '{message}', {'message': contract_text(
+                'split_canvas_update', fields=', '.join(rest), command=command, cli=cli, update=update, update_cli=update_cli)})
         if (self.position is not None or self.preserveCanvasPosition) and 'parentId' not in self.model_fields_set:
             raise ValueError('An explicit reparent placement requires parentId')
         if self.preserveCanvasPosition and self.position is not None:

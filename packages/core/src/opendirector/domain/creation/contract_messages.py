@@ -14,6 +14,13 @@ CONTRACT_MESSAGES = {
         'canvas.update with position but no parentId is a move. Use canvas.move instead '
         '(add parentId only to change its group): {command}; CLI: {cli}',
     ),
+    'split_canvas_update': (
+        'canvas.update 同时修改了 position 和 {fields}，但没有 parentId；位置只能用 canvas.move 修改。请分两步提交，'
+        '先移动：{command}；CLI：{cli}；再用第一步回执中该节点的新版本（MOVED_REVISION）提交其余字段：{update}；CLI：{update_cli}',
+        'canvas.update changes position and {fields} without parentId; position changes go through canvas.move. '
+        'Send two commands. First move: {command}; CLI: {cli}; then send the other fields with the node revision '
+        'from the first receipt (MOVED_REVISION): {update}; CLI: {update_cli}',
+    ),
     'revision_conflict': (
         '内容在读取后已被修改：当前版本为 {current}，提供的是 {expected}。请重新读取后再试。',
         'This item changed since it was loaded: it is at revision {current}, expected {expected}. Reload it and try again.',
