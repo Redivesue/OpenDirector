@@ -525,6 +525,16 @@ TAKE_OVER_HINT = {
 }
 
 
+class _CliCallError(ProjectError):
+    """Preserve structured CLI guidance returned by the Agent gateway."""
+
+    def __init__(self, message: str, status: int = 400, *, code: str | None = None,
+                 guidance: str | None = None, receipt_command: str | None = None):
+        super().__init__(message, status, code=code)
+        self.guidance = guidance
+        self.receipt_command = receipt_command
+
+
 class Client:
     def __init__(self, project, url, session, operation_id, take_over=False):
         self.project = project
@@ -586,6 +596,12 @@ class Client:
             with connection.makefile("rb") as reader:
                 response = json.loads(reader.readline(64 * 1024 * 1024))
         if response.get("error"):
+            detail = response.get("value") if isinstance(response.get("value"), dict) else {}
+            guidance = detail.get("guidance") if isinstance(detail.get("guidance"), str) else None
+            receipt_command = detail.get("receiptCommand") if isinstance(detail.get("receiptCommand"), str) else None
+            if guidance or receipt_command:
+                raise _CliCallError(response["error"], code=response.get('code'),
+                                    guidance=guidance, receipt_command=receipt_command)
             raise ProjectError(response["error"], code=response.get('code'))
         return response["value"]
 
@@ -1553,20 +1569,28 @@ def main():
         value = {"error": str(error)}
         if isinstance(error, ProjectError):
             value['code'] = error.code
+            guidance = error.guidance if isinstance(error, _CliCallError) else None
+            receipt_command = error.receipt_command if isinstance(error, _CliCallError) else None
             language = os.environ.get('OPENDIRECTOR_LANGUAGE', 'en-US')
             translated = timeline_error_message(error.code, language)
             if not language.lower().startswith('zh'):
                 translated = translated or ASSET_DOWNLOAD_ENGLISH.get(error.code)
                 if translated is None and error.code == 'missing_receipt':
                     translated = 'No committed receipt was found for this command or operation ID.'
-                elif translated is None and error.code == 'command_conflict' and any('\u3400' <= ch <= '\u9fff' for ch in str(error)):
+                elif (translated is None and error.code == 'command_conflict'
+                      and (isinstance(error, _CliCallError) or any('\u3400' <= ch <= '\u9fff' for ch in str(error)))):
+                    command_hint = receipt_command or 'opendirector receipt show <operation-id>'
                     translated = (
                         'This project ID is already in use.' if str(error) == '该工程标识已经使用。' else
-                        'This operation ID was already used with different input. Omit --operation-id or pass a new UUID '
-                        'for changed input, or run `opendirector receipt show <operation-id>` to inspect the original receipt.'
+                        f'This operation ID was already used with different input. Omit --operation-id or pass a new UUID '
+                        f'for changed input, or run `{command_hint}` to inspect the original receipt.'
                     )
             value['error'] = (translated or url_import_message(error.code, language, str(error))
                               or contract_message(error.code, language, str(error)) or str(error))
+            if guidance:
+                value['guidance'] = guidance
+            if receipt_command:
+                value['receiptCommand'] = receipt_command
         emit(value)
         raise SystemExit(1)
 

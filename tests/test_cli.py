@@ -882,3 +882,75 @@ def test_receipt_show_works_in_http_and_agent_modes_and_reports_missing_receipt(
     caps = json.loads(runner.invoke(cli.app, ["capabilities", "--compact"]).output)
     assert "receipt.get" in caps["queries"]
     assert any(entry["command"] == "receipt show" for entry in caps["commands"])
+
+
+@pytest.mark.parametrize("language", ["en-US", "zh-CN"])
+def test_cli_main_preserves_command_conflict_guidance_and_receipt_command_end_to_end(tmp_path, language):
+    import asyncio
+    import os
+    import tempfile
+    from opendirector.agent.cli_transport import turn_environment
+    from opendirector.agent.context import RunContext
+    from opendirector.agent.gateway import ToolGateway
+    from opendirector.agent.tools import AgentTools
+    from opendirector.domain.creation.commands import parse_command
+    from opendirector.infrastructure.creation_projects import CreationProjects
+
+    projects = CreationProjects(LocalProjects(tmp_path))
+    project_id = uuid4()
+    session = str(uuid4())
+    projects.execute(parse_command(dict(
+        commandId=uuid4(), projectId=project_id, type="project.create", payload={"name": "Conflict E2E"},
+    )), source="ui")
+    projects.open(project_id, session)
+    business = AgentTools(projects, None, ModelConfigs(tmp_path))
+    run = RunContext(runtime="codex", project_id=project_id, turn_id=uuid4(), session=session,
+                     directory=tmp_path, config=None, messages=[], selected_skills=[])
+    gateway = ToolGateway(business, run)
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def exercise():
+        work = tmp_path / "work"
+        work.mkdir()
+        with tempfile.TemporaryDirectory(prefix="od-cli-") as sock_dir:
+            async with turn_environment(work, gateway, queue, Path(sock_dir)) as env:
+                run_env = {**env, "OPENDIRECTOR_LANGUAGE": language,
+                           "PYTHONPATH": os.environ.get("PYTHONPATH", "")}
+                op_id = str(uuid4())
+
+                def run_cli(args):
+                    return subprocess.run(
+                        [sys.executable, "-m", "opendirector.cli", *args],
+                        env=run_env, capture_output=True, text=True, timeout=30,
+                    )
+
+                first = await asyncio.to_thread(run_cli, [
+                    "--project", str(project_id), "--operation-id", op_id,
+                    "asset", "write-text", "--name", "one.md", "--text", "first",
+                ])
+                assert first.returncode == 0, first.stdout + first.stderr
+                first_receipt = json.loads(first.stdout)
+                assert first_receipt["status"] == "applied"
+
+                conflict = await asyncio.to_thread(run_cli, [
+                    "--project", str(project_id), "--operation-id", op_id,
+                    "asset", "write-text", "--name", "two.md", "--text", "changed",
+                ])
+                assert conflict.returncode == 1, conflict.stdout + conflict.stderr
+                body = json.loads(conflict.stdout)
+                expected_cmd = f"opendirector receipt show {op_id}"
+                assert body["code"] == "command_conflict"
+                assert body["receiptCommand"] == expected_cmd
+                assert expected_cmd in body["guidance"]
+                if language == "en-US":
+                    assert expected_cmd in body["error"]
+                    assert "工具调用" not in body["error"]
+                else:
+                    assert body["error"].startswith("工具调用标识被用于不同输入。")
+
+                followup_args = ["--project", str(project_id), *shlex.split(body["receiptCommand"])[1:]]
+                looked_up = await asyncio.to_thread(run_cli, followup_args)
+                assert looked_up.returncode == 0, looked_up.stdout + looked_up.stderr
+                assert json.loads(looked_up.stdout) == first_receipt
+
+    asyncio.run(exercise())
