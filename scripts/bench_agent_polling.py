@@ -65,7 +65,6 @@ def _source_argument():
     return HERE
 
 
-# The measured tree must be importable before anything from opendirector is.
 SOURCE = _source_argument()
 sys.path[:0] = [str(SOURCE / "packages/core/src"), str(SOURCE / "apps/api/src")]
 
@@ -91,8 +90,6 @@ def command(kind, project_id, payload, versions=()):
                           "payload": payload, "expectedVersions": list(versions)})
 
 
-# --------------------------------------------------------------------------
-# Original summary (#455). Kept as it was so its numbers stay comparable.
 
 def seed_jobs(projects, project_id, session, count):
     snapshot = projects.snapshot(project_id)
@@ -203,8 +200,6 @@ def run_summary(options):
     print(json.dumps(result, ensure_ascii=False, indent=2) if not options.json else json.dumps(result, ensure_ascii=False))
 
 
-# --------------------------------------------------------------------------
-# Fixtures shared by both revisions.
 
 CENTER = {"nodes": 200, "commits": 600, "jobs": 14, "finished": 0, "projects": 1, "verifyBytes": False}
 MATRIX = [dict(CENTER)] + [dict(CENTER, **change) for change in (
@@ -345,15 +340,13 @@ def working_copy(fixture_dir):
         shutil.rmtree(root, ignore_errors=True)
 
 
-# --------------------------------------------------------------------------
-# Instrumentation. Wrappers sit on instances, so the measured code is unchanged.
 
 class Probe:
     def __init__(self, projects, canvas=None):
         self.projects = projects
-        # Threads that stand in for other actors (writers) are not the wait's cost.
         self.excluded = set()
         self.reset()
+        gc.callbacks[:] = [cb for cb in gc.callbacks if getattr(cb, "__self__", None).__class__ is not Probe]
         gc.callbacks.append(self._gc)
         self.originals = {}
         for name in ("snapshot", "head", "snapshot_if_changed"):
@@ -384,8 +377,6 @@ class Probe:
         self.gc = []
 
     def _gc(self, phase, info):
-        # Full collections over large cached snapshots can pause any read for a
-        # second; they are reported so an outlier can be attributed, not hidden.
         if info.get("generation") != 2:
             return
         if phase == "start":
@@ -404,7 +395,6 @@ class Probe:
             finally:
                 if threading.get_ident() not in self.excluded:
                     self.calls[name].append(time.perf_counter() - start)
-                    # A gated read copies the snapshot only when the head moved.
                     if name == "snapshot_if_changed" and isinstance(value, tuple) and value[1] is not None:
                         self.copies += 1
         return wrapper
@@ -426,7 +416,6 @@ class Probe:
 def open_store(root, verify_bytes):
     projects = CreationProjects(LocalProjects(root))
     if verify_bytes:
-        # Simulates the Windows default; this is not a Windows measurement.
         projects._verify_record_bytes = True
     return projects
 
@@ -498,8 +487,6 @@ class Output:
             print(line)
 
 
-# --------------------------------------------------------------------------
-# wait: S1-S5.
 
 def window(projects, canvas, probe, project_id, ids, seconds):
     probe.reset()
@@ -545,7 +532,6 @@ def run_wait(options, out):
         center = options.matrix is False or config == CENTER
         parts = set(options.parts.split(","))
         with working_copy(directory) as root:
-            # S1 cold: a new process per sample.
             for sample in range(options.cold if "idle" in parts else 0):
                 child = subprocess.run([sys.executable, __file__, "--source", str(SOURCE), "--scenario", "_wait-cold",
                     "--work-dir", str(root), "--child-meta", json.dumps(meta), "--window", str(options.window)]
@@ -559,12 +545,11 @@ def run_wait(options, out):
             projects = open_store(root, config["verifyBytes"])
             canvas = CreationCanvas(projects)
             probe = Probe(projects, canvas)
-            window(projects, canvas, probe, meta["projectId"], meta["waiting"], 0)  # warm-up, discarded
+            window(projects, canvas, probe, meta["projectId"], meta["waiting"], 0)
             for sample in range(options.warm if "idle" in parts else 0):
                 _, metrics = window(projects, canvas, probe, meta["projectId"], meta["waiting"], options.window)
                 out.write({"scenario": "wait.idle", "phase": "warm", "config": label, "sample": sample,
                            "windowSeconds": options.window, **metrics})
-            # S5: already settled, answered at once.
             for sample in range(options.warm * 3 if "settled" in parts else 0):
                 _, metrics = window(projects, canvas, probe, meta["projectId"], [meta["probe"]], 0)
                 out.write({"scenario": "wait.settled", "phase": "warm", "config": label, "sample": sample, **metrics})
@@ -684,8 +669,6 @@ def run_visibility(options, out, projects, canvas, probe, meta, label, rng, root
                    **({"error": error[-2000:]} if committed is None else {}), **metrics, **check(state, job_id, status)})
 
 
-# --------------------------------------------------------------------------
-# contention: S6, other catalog-lock users while several waits run.
 
 def run_contention(options, out):
     """Latency of lease renewal, browser heartbeat, change polling, a save and a
@@ -730,7 +713,6 @@ def run_contention(options, out):
                 "browserSnapshot": lambda: probe.originals["snapshot"](project_id),
             }
             if not options.contention_saves:
-                # Without saves the head stays put, as while a user only watches.
                 operations.pop("save")
             for waiters in options.contention_waiters:
                 for sample in range(options.contention_samples):
@@ -755,7 +737,6 @@ def run_contention(options, out):
 
                     async def waits():
                         if not waiters:
-                            # Control: the same operations with no wait running.
                             return await asyncio.sleep(options.window)
                         return await asyncio.gather(*(canvas.wait_jobs(
                             project_id, tuple(UUID(i) for i in meta["waiting"]), options.window, "all")
@@ -785,8 +766,6 @@ def run_contention(options, out):
             projects.local.release(session)
 
 
-# --------------------------------------------------------------------------
-# show: job show for a succeeded job.
 
 def canonical(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -809,7 +788,6 @@ def run_show(options, out):
         with working_copy(directory) as root:
             projects = CreationProjects(LocalProjects(root))
             probe = Probe(projects)
-            # Agent mode: the real gateway and business tools; only the socket is replaced.
             business = AgentTools(projects, None, ModelConfigs(root))
             gateway = ToolGateway(business, RunContext(runtime="codex", project_id=project_id, turn_id=uuid4(),
                 session=str(uuid4()), directory=root, config=None, messages=[], selected_skills=[]))
@@ -837,7 +815,7 @@ def run_show(options, out):
                 value = client.query("job.get", objectId=meta["succeeded"])
                 return value, (time.perf_counter() - start) * 1000
 
-            agent_show()  # warm-up
+            agent_show()
             for phase, lock in (("warm", 0.0), ("writeLockHeld", options.lock_seconds)):
                 for sample in range(options.show_samples if not lock else max(3, options.show_samples // 5)):
                     value, elapsed = agent_show(lock)
@@ -851,7 +829,6 @@ def run_show(options, out):
             del os.environ["OPENDIRECTOR_AGENT_SOCKET"]
             loop.close()
 
-            # HTTP mode: the real ASGI application in process.
             requests = []
 
             def record(response):
@@ -864,7 +841,7 @@ def run_show(options, out):
                 client.http.close()
                 http.headers.update(client.http.headers)
                 client.http = http
-                client.query("job.get", objectId=meta["succeeded"])  # warm-up
+                client.query("job.get", objectId=meta["succeeded"])
                 for sample in range(options.show_samples):
                     requests.clear()
                     start = time.perf_counter()
@@ -877,8 +854,6 @@ def run_show(options, out):
                                "deliveryDigest": canonical(value.get("delivery"))})
 
 
-# --------------------------------------------------------------------------
-# events: one turn with many tool events.
 
 def run_events(options, out):
     from fastapi.testclient import TestClient
@@ -929,7 +904,7 @@ def run_events(options, out):
                     frames = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
                     saved = frames[-1]["conversation"]["messages"][-1]
                     if sample == 0:
-                        continue  # warm-up
+                        continue
                     out.write({"scenario": "events.turn", "phase": "warm",
                                "config": {"toolCalls": calls, "events": calls * 2 + calls // 10 + 1},
                                "sample": sample - 1, "wallMs": round(elapsed, 3),
@@ -939,8 +914,6 @@ def run_events(options, out):
         shutil.rmtree(root, ignore_errors=True)
 
 
-# --------------------------------------------------------------------------
-# Summary of one or two JSONL files.
 
 def percentile(values, fraction):
     ordered = sorted(values)
@@ -1006,7 +979,6 @@ def main():
     parser.add_argument("--out", help="Append JSON lines here; stdout when omitted.")
     parser.add_argument("--fixture-dir", default=str(Path(tempfile.gettempdir()) / "opendirector-bench-fixtures"))
     parser.add_argument("--summarize", nargs="+", metavar="JSONL")
-    # summary (original) and single-config wait.
     parser.add_argument("--jobs", type=int, default=None)
     parser.add_argument("--ticks", type=int, default=60)
     parser.add_argument("--nodes", type=int, default=None)
@@ -1015,7 +987,6 @@ def main():
     parser.add_argument("--projects", type=int, default=None)
     parser.add_argument("--verify-bytes", action="store_true", help="Simulate the Windows head-file hash.")
     parser.add_argument("--json", action="store_true")
-    # wait.
     parser.add_argument("--matrix", action="store_true", help="Center configuration plus one change per dimension.")
     parser.add_argument("--parts", default="idle,settled,busy,visibility",
                         help="Comma-separated wait cases to run: idle, settled, busy, visibility.")
@@ -1027,7 +998,6 @@ def main():
     parser.add_argument("--visibility", type=int, default=15)
     parser.add_argument("--cross-process", type=int, default=6)
     parser.add_argument("--seed", type=int, default=449)
-    # show and events.
     parser.add_argument("--show-nodes", type=int, nargs="+", default=[50, 200, 1000])
     parser.add_argument("--show-samples", type=int, default=30)
     parser.add_argument("--lock-seconds", type=float, default=2.0)
@@ -1040,7 +1010,6 @@ def main():
                         help="Include a save in every operation cycle (the head then moves almost every tick).")
     parser.add_argument("--contention-burner", action="store_true",
                         help="Control for CPU frequency: keep another process busy during each window.")
-    # internal children.
     parser.add_argument("--work-dir")
     parser.add_argument("--child-meta")
     parser.add_argument("--project")

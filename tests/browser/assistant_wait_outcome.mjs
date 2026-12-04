@@ -1,4 +1,3 @@
-/** A wait that returned before its jobs finished is not shown as finished work, in either language. */
 import assert from "node:assert/strict";
 import { launchBrowser } from "./engine.mjs";
 
@@ -17,7 +16,6 @@ const tools = [
   wait("cli:1", false),
   wait("cli:2", false),
   wait("cli:3", true),
-  // A record saved before waitOutcome existed keeps reading as complete.
   { id: "cli:4", name: "opendirector project show", textOffset: 0, status: "complete" },
 ];
 const reply = { id: "reply", role: "assistant", status: "complete", text: "Both images are ready.", tools };
@@ -46,7 +44,6 @@ try {
       "cw-chat-activity is-complete", "cw-chat-activity is-complete"]);
     assert.deepEqual(await records.locator(":scope > summary small").allInnerTexts(),
       [text.record, text.record, text.done, text.done]);
-    // Neither language leaks into the other.
     const other = locale === "en-US" ? expected["zh-CN"] : expected["en-US"];
     assert.equal(await page.getByText(other.record, { exact: true }).count(), 0);
     await history.locator(":scope > summary").click();

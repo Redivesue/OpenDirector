@@ -53,8 +53,6 @@ class _Gateway:
 
 
 def transported(result, arguments):
-    """Send one CLI request through the real transport and return its two events."""
-    # A short directory keeps the socket path inside the AF_UNIX limit.
     directory = Path(tempfile.mkdtemp(prefix='od-'))
     socket = str(directory / 'cli.sock')
 

@@ -1371,7 +1371,6 @@ def test_snapshot_if_changed_copies_only_when_the_head_moves(projects, monkeypat
     full = len(entered)
     entered.clear()
     assert projects.snapshot_if_changed(created.projectId, head) == (head, None)
-    # It locks exactly as snapshot() does, whether or not it copies.
     assert len(entered) == full
     renamed = rename(created)
     projects.execute(renamed)
@@ -1383,7 +1382,6 @@ def test_snapshot_if_changed_copies_only_when_the_head_moves(projects, monkeypat
     assert len(entered) == full
     assert moved == renamed.commandId and second == projects.snapshot(created.projectId)
     assert second.project.name == 'Renamed'
-    # The copy is the caller's own, like snapshot().
     assert second is not projects.snapshot_if_changed(created.projectId, None)[1]
 
 

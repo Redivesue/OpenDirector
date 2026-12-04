@@ -72,9 +72,7 @@ test("a wait that returned before its jobs finished is not counted as finished w
   });
   assert.equal(toolDisplayStatus(wait(false)), "unsettled");
   assert.equal(toolDisplayStatus(wait(true)), "complete");
-  // Records saved before waitOutcome existed keep their status.
   assert.equal(toolDisplayStatus(tool("old", 0)), "complete");
-  // The transport outcome still wins for calls that did not complete.
   assert.equal(toolDisplayStatus(wait(false, "failed")), "failed");
   assert.deepEqual(toolCounts([wait(false), wait(false), wait(true), tool("a", 0), tool("b", 0, "interrupted")]),
     { running: 0, complete: 2, unsettled: 2, failed: 0, interrupted: 1 });

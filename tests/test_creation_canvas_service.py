@@ -817,7 +817,6 @@ def test_wait_copies_the_snapshot_once_while_nothing_is_committed(project, monke
     reads = gated_reads(store, monkeypatch)
     result = asyncio.run(canvas.wait_jobs(pid, tuple(job.id for job in jobs), 1.2, 'all'))
     assert reads['calls'] >= 3 and reads['copies'] == 1
-    # Every tick locks exactly as a full snapshot() read does.
     assert set(reads['locksPerRead']) == {reads['locksOfSnapshot']}
     assert result['terminal'] is False
     assert result == canvas.job_states(pid, tuple(job.id for job in jobs))

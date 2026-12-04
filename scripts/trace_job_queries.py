@@ -126,7 +126,7 @@ def reconcile(records):
             labels[kind] = labels.get(kind, 0) + 1
     jobs = []
     for job_id, results in groups.items():
-        sequence = [json.loads(result).get('status') if result else None for result in results]
+        sequence = [result_status({'result': result}) for result in results]
         changes = [status for index, status in enumerate(sequence) if index == 0 or status != sequence[index - 1]]
         jobs.append({'jobId': job_id, 'queries': len(results), 'distinctResponses': len(set(results)),
                      'statusChanges': changes, 'terminal': bool(sequence and sequence[-1] in TERMINAL)})
@@ -138,7 +138,6 @@ def reconcile(records):
         'jobStatusQueries': len(queries),
         'jobStatuses': {str(key): value for key, value in sorted(statuses.items(), key=lambda item: -item[1])},
         'completeWhileUnfinished': sum(value for key, value in statuses.items() if key not in TERMINAL),
-        # Newer traces record what each wait observed; older ones have no such field.
         'recordedWaits': waits(tools),
         'distinctResponses': distinct,
         'repeatedResponses': len(queries) - distinct,

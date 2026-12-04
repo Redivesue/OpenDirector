@@ -989,7 +989,6 @@ def test_tool_records_keep_order_status_and_first_offset_across_many_events(assi
         if index % 2:
             events.append({'type': 'delta', 'text': f'{index} '})
         if index >= 1:
-            # Interleave: finish the previous call after the next one started.
             events.append({'type': 'tool', 'id': f'cli:{index - 1}', 'name': 'opendirector job wait',
                            'status': 'failed' if index % 7 == 0 else 'complete', 'result': str(index)})
     events.append({'type': 'tool', 'id': f'cli:{calls - 1}', 'name': 'opendirector job wait', 'status': 'complete'})

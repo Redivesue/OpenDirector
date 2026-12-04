@@ -708,10 +708,6 @@ class Client:
             self.request("POST", self.path("/queries"),
                 json={"type": kind, "queryId": str(uuid4()), "projectId": str(self.project), **arguments}))
         if kind == "job.get" and result.get("status") == "succeeded" and result.get("asset"):
-            # job wait reports delivery from job.status; job show uses the same
-            # server-side answer. Reading the whole project here sent every
-            # record and the model catalog, and in agent mode queued behind the
-            # turn's writes, just to find the canvas items showing one asset.
             views = self.query("job.status", objectIds=[result["id"]], waitSeconds=0)["jobs"]
             delivery = views[0].get("delivery") if views else None
             if delivery is not None:

@@ -762,10 +762,6 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
         text, status, error = '', 'complete', None
         activities: list[dict] = []
         edited_documents: dict[str, int] = {}
-        # Where each call ID sits in activities. A turn can carry thousands of
-        # tool events; a linear search per event made folding them quadratic on
-        # the event loop. Entries are only appended or replaced in place, so
-        # positions never move.
         positions: dict[str, int] = {}
         sources: dict = {}
         previous_sources: dict = {}

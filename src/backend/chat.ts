@@ -48,8 +48,6 @@ export interface ChatTool {
   arguments?: Record<string, unknown>;
   result?: string;
   resultTruncated?: boolean;
-  /** What a completed job.status or canvas.status wait observed. `status` stays
-   * the call's outcome, so a timed-out window is `complete` with `settled: false`. */
   waitOutcome?: {
     kind: "job.status" | "canvas.status";
     settled: boolean;
