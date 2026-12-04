@@ -38,7 +38,8 @@ try {
     await group.locator(":scope > summary small").getByText(text.summary, { exact: true }).waitFor();
     await group.locator(":scope > summary").click();
     const records = group.locator(".cw-chat-tool-group-items > details");
-    await page.waitForFunction(() => document.querySelectorAll(".cw-chat-tool-group-items > details").length === 4);
+    await records.first().locator(":scope > summary small").getByText(text.record, { exact: true }).waitFor();
+    assert.equal(await records.count(), 4);
     assert.deepEqual(await records.evaluateAll((items) => items.map((item) => item.className)), [
       "cw-chat-activity is-unsettled", "cw-chat-activity is-unsettled",
       "cw-chat-activity is-complete", "cw-chat-activity is-complete"]);
@@ -46,6 +47,7 @@ try {
       [text.record, text.record, text.done, text.done]);
     const other = locale === "en-US" ? expected["zh-CN"] : expected["en-US"];
     assert.equal(await page.getByText(other.record, { exact: true }).count(), 0);
+    await group.locator(":scope > summary").click();
     await history.locator(":scope > summary").click();
   }
   assert.deepEqual(errors, []);
