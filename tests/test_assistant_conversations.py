@@ -1003,3 +1003,32 @@ def test_tool_records_keep_order_status_and_first_offset_across_many_events(assi
     assert saved['tools'] == previous_fold(events)
     assert [item['id'] for item in saved['tools']] == [f'cli:{index}' for index in range(calls)]
     assert all('timing' not in item for item in saved['tools'])
+
+
+def test_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(assistant, monkeypatch):
+    client, path, _ = assistant
+    unsettled = {'kind': 'job.status', 'settled': False, 'statuses': {'running': 2}}
+    settled = {'kind': 'job.status', 'settled': True, 'statuses': {'succeeded': 2}}
+    events = [
+        {'type': 'tool', 'id': 'cli:1', 'name': 'opendirector job wait', 'status': 'running',
+         'arguments': {'type': 'job.status', 'waitSeconds': 60}},
+        {'type': 'tool', 'id': 'cli:1', 'name': 'opendirector job wait', 'status': 'complete',
+         'arguments': {'type': 'job.status', 'waitSeconds': 60}, 'waitOutcome': unsettled},
+        {'type': 'tool', 'id': 'cli:2', 'name': 'opendirector job wait', 'status': 'complete',
+         'arguments': {'type': 'job.status', 'waitSeconds': 60}, 'waitOutcome': settled},
+        {'type': 'delta', 'text': 'Done.'},
+    ]
+
+    async def stream(self, run):
+        for event in events:
+            yield event
+
+    monkeypatch.setattr(agent.AgentRuntimes, 'stream', stream)
+    cid = client.get(path).json()['conversationId']
+    streamed = frames(send(client, path, cid, 'Check jobs'))
+    tool_frames = [frame for frame in streamed if frame.get('type') == 'tool' and frame.get('waitOutcome')]
+    assert [frame['waitOutcome'] for frame in tool_frames] == [unsettled, settled]
+
+    reloaded = client.get(path).json()['messages'][-1]
+    assert [tool['status'] for tool in reloaded['tools']] == ['complete', 'complete']
+    assert [tool.get('waitOutcome') for tool in reloaded['tools']] == [unsettled, settled]
