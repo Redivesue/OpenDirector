@@ -45,6 +45,7 @@ READ_ONLY_QUERIES = frozenset({'job.status', 'job.get', 'object.get', 'canvas.st
 # Queries that wait for a business state. Closing a turn cancels them; a read
 # that has not been answered is worth nothing once the turn is over.
 WAITING_QUERIES = frozenset({'job.status', 'canvas.status'})
+TERMINAL_JOB_STATES = frozenset({'succeeded', 'failed', 'cancelled', 'interrupted'})
 
 COMMAND_CONFLICT_ZH = (
     '工具调用标识被用于不同输入。修改输入后请省略 --operation-id 或使用新的操作标识；'
@@ -78,25 +79,39 @@ def _command_conflict(call_id: str) -> ToolResult:
 
 
 def wait_outcome(name, arguments, value):
-    """What a completed wait actually observed, recorded beside the tool record.
-
-    A wait window is a successful call even when its jobs are still running, so
-    the record's status alone cannot tell a finished wait from one that timed
-    out (#449). This records the observed states as data; how the execution
-    record presents them is left to the interface.
-    """
+    """What a completed status query or wait observed, recorded beside the tool record."""
     if name != 'query' or not isinstance(arguments, dict) or not isinstance(value, dict):
         return None
     kind = arguments.get('type')
+    raw_wait = arguments.get('waitSeconds', 0)
+    wait_seconds = raw_wait if isinstance(raw_wait, (int, float)) and not isinstance(raw_wait, bool) and raw_wait >= 0 else 0
     if kind == 'job.status' and isinstance(value.get('jobs'), list):
         statuses = {}
         for job in value['jobs']:
             status = job.get('status') if isinstance(job, dict) else None
             if isinstance(status, str):
                 statuses[status] = statuses.get(status, 0) + 1
-        return {'kind': kind, 'settled': value.get('terminal') is True, 'statuses': statuses}
+        until = 'any' if arguments.get('until') == 'any' else 'all'
+        all_terminal = value.get('terminal') is True
+        has_terminal = any(state in TERMINAL_JOB_STATES for state in statuses)
+        satisfied = wait_seconds <= 0 or all_terminal or (until == 'any' and has_terminal)
+        return {
+            'kind': kind,
+            'settled': all_terminal,
+            'satisfied': satisfied,
+            'until': until,
+            'waitSeconds': wait_seconds,
+            'statuses': statuses,
+        }
     if kind == 'canvas.status' and isinstance(value.get('status'), str):
-        return {'kind': kind, 'settled': value['status'] not in {'queued', 'running'}, 'status': value['status']}
+        settled = value['status'] not in {'queued', 'running'}
+        return {
+            'kind': kind,
+            'settled': settled,
+            'satisfied': wait_seconds <= 0 or settled,
+            'waitSeconds': wait_seconds,
+            'status': value['status'],
+        }
     return None
 
 

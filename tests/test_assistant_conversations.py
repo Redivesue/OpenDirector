@@ -1007,15 +1007,33 @@ def test_tool_records_keep_order_status_and_first_offset_across_many_events(assi
 
 def test_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(assistant, monkeypatch):
     client, path, _ = assistant
-    unsettled = {'kind': 'job.status', 'settled': False, 'statuses': {'running': 2}}
-    settled = {'kind': 'job.status', 'settled': True, 'statuses': {'succeeded': 2}}
+    all_expired = {
+        'kind': 'job.status', 'settled': False, 'satisfied': False,
+        'until': 'all', 'waitSeconds': 60, 'statuses': {'running': 2},
+    }
+    any_satisfied = {
+        'kind': 'job.status', 'settled': False, 'satisfied': True,
+        'until': 'any', 'waitSeconds': 60, 'statuses': {'succeeded': 1, 'running': 1},
+    }
+    zero_duration = {
+        'kind': 'job.status', 'settled': False, 'satisfied': True,
+        'until': 'all', 'waitSeconds': 0, 'statuses': {'running': 1},
+    }
+    settled = {
+        'kind': 'job.status', 'settled': True, 'satisfied': True,
+        'until': 'all', 'waitSeconds': 60, 'statuses': {'succeeded': 2},
+    }
     events = [
         {'type': 'tool', 'id': 'cli:1', 'name': 'opendirector job wait', 'status': 'running',
-         'arguments': {'type': 'job.status', 'waitSeconds': 60}},
+         'arguments': {'type': 'job.status', 'waitSeconds': 60, 'until': 'all'}},
         {'type': 'tool', 'id': 'cli:1', 'name': 'opendirector job wait', 'status': 'complete',
-         'arguments': {'type': 'job.status', 'waitSeconds': 60}, 'waitOutcome': unsettled},
+         'arguments': {'type': 'job.status', 'waitSeconds': 60, 'until': 'all'}, 'waitOutcome': all_expired},
         {'type': 'tool', 'id': 'cli:2', 'name': 'opendirector job wait', 'status': 'complete',
-         'arguments': {'type': 'job.status', 'waitSeconds': 60}, 'waitOutcome': settled},
+         'arguments': {'type': 'job.status', 'waitSeconds': 60, 'until': 'any'}, 'waitOutcome': any_satisfied},
+        {'type': 'tool', 'id': 'cli:3', 'name': 'opendirector query', 'status': 'complete',
+         'arguments': {'type': 'job.status', 'waitSeconds': 0}, 'waitOutcome': zero_duration},
+        {'type': 'tool', 'id': 'cli:4', 'name': 'opendirector job wait', 'status': 'complete',
+         'arguments': {'type': 'job.status', 'waitSeconds': 60, 'until': 'all'}, 'waitOutcome': settled},
         {'type': 'delta', 'text': 'Done.'},
     ]
 
@@ -1027,8 +1045,9 @@ def test_wait_outcome_streams_over_sse_and_persists_across_conversation_reload(a
     cid = client.get(path).json()['conversationId']
     streamed = frames(send(client, path, cid, 'Check jobs'))
     tool_frames = [frame for frame in streamed if frame.get('type') == 'tool' and frame.get('waitOutcome')]
-    assert [frame['waitOutcome'] for frame in tool_frames] == [unsettled, settled]
+    expected = [all_expired, any_satisfied, zero_duration, settled]
+    assert [frame['waitOutcome'] for frame in tool_frames] == expected
 
     reloaded = client.get(path).json()['messages'][-1]
-    assert [tool['status'] for tool in reloaded['tools']] == ['complete', 'complete']
-    assert [tool.get('waitOutcome') for tool in reloaded['tools']] == [unsettled, settled]
+    assert [tool['status'] for tool in reloaded['tools']] == ['complete'] * 4
+    assert [tool.get('waitOutcome') for tool in reloaded['tools']] == expected
