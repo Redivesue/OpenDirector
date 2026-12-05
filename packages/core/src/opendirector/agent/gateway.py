@@ -11,9 +11,9 @@ from uuid import UUID
 from pydantic import Field, JsonValue, TypeAdapter, ValidationError
 
 from opendirector.agent.context import AgentEvent, RunContext
-from opendirector.agent.tools import AgentTools, tools
+from opendirector.agent.tools import AgentTools, parse_query, tools
 from opendirector.domain.projects import ProjectError
-from opendirector.domain.creation.commands import COMMAND_MODELS
+from opendirector.domain.creation.commands import COMMAND_MODELS, CanvasStatusQuery, JobStatusQuery
 from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES
 from opendirector.domain.rule_facts import MAX_REFERENCES
 
@@ -24,6 +24,7 @@ REFERENCE_IDS = TypeAdapter(Annotated[list[UUID], Field(min_length=1, max_length
 class ToolResult:
     value: JsonValue
     error: str | None = None
+    wait_outcome: dict[str, JsonValue] | None = None
 
     def event(self, name: str) -> AgentEvent:
         code = self.value.get('code') if isinstance(self.value, dict) else None
@@ -78,40 +79,67 @@ def _command_conflict(call_id: str) -> ToolResult:
     return ToolResult(value=value, error=COMMAND_CONFLICT_ZH)
 
 
-def wait_outcome(name, arguments, value):
-    """What a completed status query or wait observed, recorded beside the tool record."""
-    if name != 'query' or not isinstance(arguments, dict) or not isinstance(value, dict):
+_PLACEHOLDER_ID = UUID(int=0)
+
+
+def wait_outcome_for_query(query, value):
+    if not isinstance(value, dict):
         return None
-    kind = arguments.get('type')
-    raw_wait = arguments.get('waitSeconds', 0)
-    wait_seconds = raw_wait if isinstance(raw_wait, (int, float)) and not isinstance(raw_wait, bool) and raw_wait >= 0 else 0
-    if kind == 'job.status' and isinstance(value.get('jobs'), list):
+    if isinstance(query, JobStatusQuery) and isinstance(value.get('jobs'), list):
         statuses = {}
         for job in value['jobs']:
             status = job.get('status') if isinstance(job, dict) else None
             if isinstance(status, str):
                 statuses[status] = statuses.get(status, 0) + 1
-        until = 'any' if arguments.get('until') == 'any' else 'all'
         all_terminal = value.get('terminal') is True
         has_terminal = any(state in TERMINAL_JOB_STATES for state in statuses)
-        satisfied = wait_seconds <= 0 or all_terminal or (until == 'any' and has_terminal)
+        satisfied = query.waitSeconds <= 0 or all_terminal or (query.until == 'any' and has_terminal)
         return {
-            'kind': kind,
+            'kind': query.type,
             'settled': all_terminal,
             'satisfied': satisfied,
-            'until': until,
-            'waitSeconds': wait_seconds,
+            'until': query.until,
+            'waitSeconds': query.waitSeconds,
             'statuses': statuses,
         }
-    if kind == 'canvas.status' and isinstance(value.get('status'), str):
+    if isinstance(query, CanvasStatusQuery) and isinstance(value.get('status'), str):
         settled = value['status'] not in {'queued', 'running'}
         return {
-            'kind': kind,
+            'kind': query.type,
             'settled': settled,
-            'satisfied': wait_seconds <= 0 or settled,
-            'waitSeconds': wait_seconds,
+            'satisfied': query.waitSeconds <= 0 or settled,
+            'waitSeconds': query.waitSeconds,
             'status': value['status'],
         }
+    return None
+
+
+def wait_outcome(name, arguments, value):
+    """What a completed status query or wait observed, recorded beside the tool record."""
+    if name != 'query' or not isinstance(arguments, dict) or not isinstance(value, dict):
+        return None
+    kind = arguments.get('type')
+    if kind == 'job.status':
+        try:
+            query = JobStatusQuery.model_validate({
+                'projectId': _PLACEHOLDER_ID,
+                'queryId': _PLACEHOLDER_ID,
+                **arguments,
+            })
+        except ValidationError:
+            return None
+        return wait_outcome_for_query(query, value)
+    if kind == 'canvas.status':
+        try:
+            query = CanvasStatusQuery.model_validate({
+                'projectId': _PLACEHOLDER_ID,
+                'queryId': _PLACEHOLDER_ID,
+                'objectId': _PLACEHOLDER_ID,
+                **arguments,
+            })
+        except ValidationError:
+            return None
+        return wait_outcome_for_query(query, value)
     return None
 
 
@@ -168,8 +196,13 @@ class ToolGateway:
                 schema = next(item['function']['parameters'] for item in tools() if item['function']['name'] == name)
                 if 'properties' in schema and (set(arguments) - set(schema['properties']) or set(schema.get('required', [])) - set(arguments)):
                     raise ProjectError('工具参数缺失或包含未定义字段。')
+                validated_query = parse_query(self.run.project_id, self.run.turn_id, call_id, arguments) if name == 'query' else None
+                forwarded = (
+                    validated_query.model_dump(mode='json', exclude={'projectId', 'queryId'})
+                    if validated_query is not None else arguments
+                )
                 value = await self.business.execute(self.run.project_id, self.run.turn_id, self.run.session,
-                    call_id, name, arguments, self.roots, self.run.config,
+                    call_id, name, forwarded, self.roots, self.run.config,
                     self.run.runtime if self.run.config is None else None,
                     self.execution_directory, **({'runtime_model': self.run.runtime_model, 'thinking': self.run.thinking}
                         if name == 'prompt_optimize' else {}))
@@ -197,7 +230,8 @@ class ToolGateway:
                         error = '; '.join(issue['message'] for issue in value.get('issues', (value.get('receipt') or {}).get('issues', []))) or 'Timeline package import was rejected.'
                     elif value.get('error'):
                         error = str(value['error'])
-                return ToolResult(value={**value, 'error': error} if error else value, error=error)
+                observed = None if error or validated_query is None else wait_outcome_for_query(validated_query, value)
+                return ToolResult(value={**value, 'error': error} if error else value, error=error, wait_outcome=observed)
             except ValidationError as failure:
                 messages, codes = [], []
                 for issue in failure.errors(include_input=False, include_url=False):

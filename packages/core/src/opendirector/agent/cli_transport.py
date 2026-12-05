@@ -70,7 +70,10 @@ async def start_server(gateway, queue, endpoint, pending):
                 if outcome.error and isinstance(outcome.value, dict) and isinstance(outcome.value.get('code'), str):
                     response['code'] = outcome.value['code']
                 detail = json.dumps(outcome.value, ensure_ascii=False, indent=2)
-                observed = None if outcome.error else wait_outcome(name, arguments, outcome.value)
+                observed = None if outcome.error else (
+                    outcome.wait_outcome if outcome.wait_outcome is not None
+                    else wait_outcome(name, arguments, outcome.value)
+                )
                 await queue.put({**outcome.event(display_name), 'id': 'cli:' + key,
                     'arguments': arguments, 'result': detail[:65536],
                     'resultTruncated': len(detail) > 65536,

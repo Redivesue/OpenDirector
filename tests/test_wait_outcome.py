@@ -59,6 +59,18 @@ def test_job_wait_outcome_distinguishes_all_timeout_any_satisfied_and_zero_durat
         'statuses': {'succeeded': 1, 'running': 1},
     }
 
+    string_duration = wait_outcome('query', {'type': 'job.status', 'waitSeconds': '1', 'until': 'all'}, mixed)
+    assert string_duration == {
+        'kind': 'job.status',
+        'settled': False,
+        'satisfied': False,
+        'until': 'all',
+        'waitSeconds': 1.0,
+        'statuses': {'succeeded': 1, 'running': 1},
+    }
+    assert string_duration == wait_outcome('query', {'type': 'job.status', 'waitSeconds': 1, 'until': 'all'}, mixed)
+    assert wait_outcome('query', {'type': 'job.status', 'waitSeconds': '0'}, mixed) == zero_duration
+
     omitted_duration = wait_outcome('query', {'type': 'job.status'}, mixed)
     assert omitted_duration == zero_duration
 
@@ -87,6 +99,13 @@ def test_canvas_wait_outcome_and_non_waits():
         'settled': False,
         'satisfied': False,
         'waitSeconds': 30,
+        'status': 'running',
+    }
+    assert wait_outcome('query', {'type': 'canvas.status', 'waitSeconds': '1'}, {'status': 'running'}) == {
+        'kind': 'canvas.status',
+        'settled': False,
+        'satisfied': False,
+        'waitSeconds': 1.0,
         'status': 'running',
     }
     assert wait_outcome('query', {'type': 'canvas.status', 'waitSeconds': 0}, {'status': 'running'}) == {
