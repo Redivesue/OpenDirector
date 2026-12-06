@@ -5,7 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { CanvasNode } from "./model";
 import { ControlSlider } from "./ControlSlider";
 import {
-  createLocalStage,
+  createEmptyStage,
   parseLocalStageValue,
   sampleStage,
   editStageObjectAt,
@@ -64,12 +64,8 @@ interface StageRuntime {
   controls: OrbitControls;
   root: THREE.Group;
   grid: THREE.GridHelper;
+  axes: THREE.AxesHelper;
 }
-const vector = (value: THREE.Vector3): Vector3Value => ({
-  x: value.x,
-  y: value.y,
-  z: value.z,
-});
 const axes = ["x", "y", "z"] as const;
 const titles: Record<StageObject["kind"], MessageKey> = {
   person: "editors.stage.ui.objectPerson",
@@ -194,8 +190,8 @@ function setCamera(runtime: StageRuntime, value: StageCamera) {
   runtime.controls.target.set(value.target.x, value.target.y, value.target.z);
   runtime.controls.update();
 }
-function displayPose(runtime: StageRuntime, pose: StageSample) {
-  setCamera(runtime, pose.camera);
+function displayPose(runtime: StageRuntime, pose: StageSample, updateCamera = true) {
+  if (updateCamera) setCamera(runtime, pose.camera);
   for (const child of runtime.root.children) {
     const data = pose.objects.find(
       (item) => item.id === child.userData.objectId,
@@ -272,7 +268,7 @@ export function DirectorStage({
     createStageHistory(
       node.data.localStage
         ? parseLocalStageValue(node.data.localStage, t)
-        : createLocalStage(t),
+        : createEmptyStage(t),
     ),
   );
   const commit = useEditorCommit(onClose);
@@ -435,8 +431,6 @@ export function DirectorStage({
       const cameras = current.cameras.filter((camera) => camera.id !== id);
       return { ...current, cameras, activeCameraId: cameras[0]!.id };
     });
-  const gestureEdit = useRef(edit);
-  gestureEdit.current = edit;
   const shortcut = useRef(navigate);
   shortcut.current = navigate;
   useEffect(() => {
@@ -495,6 +489,9 @@ export function DirectorStage({
     scene.add(root);
     const grid = new THREE.GridHelper(30, 30, 0x535b76, 0x2b344b);
     scene.add(grid);
+    const axes = new THREE.AxesHelper(3);
+    axes.name = "editor-axes";
+    scene.add(axes);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(200, 200),
       new THREE.MeshStandardMaterial({ color: 0x202737, roughness: 1 }),
@@ -512,7 +509,7 @@ export function DirectorStage({
     const fill = new THREE.DirectionalLight(0x8d88ff, 1.8);
     fill.position.set(-6, 5, -5);
     scene.add(fill);
-    const current = { renderer, scene, camera, controls, root, grid };
+    const current = { renderer, scene, camera, controls, root, grid, axes };
     runtime.current = current;
     setCamera(current, sampleStage(stageRef.current, timeRef.current).camera);
     const resize = () => {
@@ -526,27 +523,11 @@ export function DirectorStage({
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
-    let gestureCameraId: string | null = null;
     const orbitStart = () => {
       setPlaying(false);
       playingRef.current = false;
-      gestureCameraId = sampleStage(stageRef.current, timeRef.current).cameraId;
-    };
-    const orbitEnd = () => {
-      if (!gestureCameraId) return;
-      const id = gestureCameraId;
-      gestureCameraId = null;
-      const pose = {
-        position: vector(camera.position),
-        target: vector(controls.target),
-        fov: camera.fov,
-      };
-      gestureEdit.current((current) =>
-        editStageCameraAt(current, id, timeRef.current, pose),
-      );
     };
     controls.addEventListener("start", orbitStart);
-    controls.addEventListener("end", orbitEnd);
     const raycaster = new THREE.Raycaster(),
       pointer = new THREE.Vector2();
     let start: { x: number; y: number; pointerId: number } | null = null;
@@ -606,7 +587,6 @@ export function DirectorStage({
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.removeEventListener("start", orbitStart);
-      controls.removeEventListener("end", orbitEnd);
       controls.dispose();
       renderer.domElement.removeEventListener("pointercancel", pointerCancel);
       window.removeEventListener("blur", pointerCancel);
@@ -654,6 +634,7 @@ export function DirectorStage({
     if (!runtime.current) return;
     runtime.current.controls.enabled = renderProgress === null;
   }, [renderProgress, ready]);
+  const displayedCamera = useRef("");
   useEffect(() => {
     if (!runtime.current) return;
     const size = stageOutputSize(stage.aspectRatio);
@@ -664,7 +645,10 @@ export function DirectorStage({
       (width * size.height) / size.width,
       false,
     );
-    displayPose(runtime.current, sampleStage(stage, time));
+    const pose = sampleStage(stage, time);
+    const cameraKey = JSON.stringify([pose.cameraId, pose.camera]);
+    displayPose(runtime.current, pose, displayedCamera.current !== cameraKey);
+    displayedCamera.current = cameraKey;
   }, [stage, time, ready]);
   useEffect(() => {
     if (!playing) return;
@@ -726,9 +710,24 @@ export function DirectorStage({
   const screenshot = () => {
     const current = runtime.current;
     if (!current) throw new Error(t("editors.stage.ui.rendererNotReady"));
-    displayPose(current, sampleStage(stageRef.current, timeRef.current));
-    current.renderer.render(current.scene, current.camera);
-    return current.renderer.domElement.toDataURL("image/png");
+    const position = current.camera.position.clone();
+    const target = current.controls.target.clone();
+    const fov = current.camera.fov;
+    const axesVisible = current.axes.visible;
+    try {
+      current.axes.visible = false;
+      displayPose(current, sampleStage(stageRef.current, timeRef.current));
+      current.renderer.render(current.scene, current.camera);
+      return current.renderer.domElement.toDataURL("image/png");
+    } finally {
+      current.axes.visible = axesVisible;
+      current.camera.position.copy(position);
+      current.camera.fov = fov;
+      current.camera.updateProjectionMatrix();
+      current.controls.target.copy(target);
+      current.controls.update();
+      current.renderer.render(current.scene, current.camera);
+    }
   };
   const download = (content: string, name: string, mime: string) => {
     downloadFile(
@@ -784,6 +783,8 @@ export function DirectorStage({
     setRenderProgress(0);
     const scene = runtime.current.scene.clone(true);
     const root = scene.getObjectByName("stage-objects")!;
+    const editorAxes = scene.getObjectByName("editor-axes");
+    if (editorAxes) editorAxes.visible = false;
     const materials = new Map<THREE.Material, THREE.Material>();
     scene.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -1020,7 +1021,7 @@ export function DirectorStage({
               <div className="cw-stage-add">
                 {(["person", "box", "sphere"] as const).map((kind) => (
                   <button key={kind} onClick={() => addObject(kind)}>
-                    + {titles[kind]}
+                    + {t(titles[kind])}
                   </button>
                 ))}
               </div>
@@ -1080,6 +1081,17 @@ export function DirectorStage({
                 aria-label={t("editors.stage.ui.stageAria")}
               />
               <div className="cw-stage-transport">
+                <button disabled={!ready} onClick={() => {
+                  if (runtime.current) setCamera(runtime.current, sampleStage(stageRef.current, timeRef.current).camera);
+                }}>{t("editors.stage.ui.showOutputCamera")}</button>
+                <button disabled={!ready || node.locked} onClick={() => {
+                  const current = runtime.current;
+                  if (current) editCamera({
+                    position: { x: current.camera.position.x, y: current.camera.position.y, z: current.camera.position.z },
+                    target: { x: current.controls.target.x, y: current.controls.target.y, z: current.controls.target.z },
+                    fov: current.camera.fov,
+                  });
+                }}>{t("editors.stage.ui.useViewAsCamera")}</button>
                 <button
                   disabled={!ready}
                   onClick={() => {

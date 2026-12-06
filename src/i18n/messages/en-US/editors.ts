@@ -325,6 +325,8 @@ export const editors = {
   "editors.stage.ui.sceneObjects": "Scene subjects",
   "editors.stage.ui.background": "Background color",
   "editors.stage.ui.grid": "Show ground grid",
+  "editors.stage.ui.showOutputCamera": "Show output camera",
+  "editors.stage.ui.useViewAsCamera": "Use view as output camera",
   "editors.stage.ui.orbitHint": "Left-drag orbit · right-drag pan · wheel zoom",
   "editors.stage.ui.selectHint":
     "Click a subject to select it, then adjust its transform on the right.",

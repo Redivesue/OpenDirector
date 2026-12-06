@@ -163,6 +163,10 @@ export function createLocalStage(
     ],
   };
 }
+export function createEmptyStage(t: Translate = defaultTranslate): LocalStageDocument {
+  return { ...createLocalStage(t), objects: [] };
+}
+
 function frames<T>(
   raw: unknown,
   duration: number,

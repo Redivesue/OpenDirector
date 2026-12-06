@@ -290,6 +290,8 @@ export const editors = {
   "editors.stage.ui.sceneObjects": "场景主体",
   "editors.stage.ui.background": "背景颜色",
   "editors.stage.ui.grid": "显示地面网格",
+  "editors.stage.ui.showOutputCamera": "查看输出机位",
+  "editors.stage.ui.useViewAsCamera": "将当前视角设为输出机位",
   "editors.stage.ui.orbitHint": "左键环绕 · 右键平移 · 滚轮缩放",
   "editors.stage.ui.selectHint": "点击主体选择，再调整右侧变换。",
   "editors.stage.ui.stageAria": "可交互的三维导演舞台",
