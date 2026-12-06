@@ -164,7 +164,7 @@ export function createLocalStage(
   };
 }
 export function createEmptyStage(t: Translate = defaultTranslate): LocalStageDocument {
-  return { ...createLocalStage(t), objects: [] };
+  return { ...createLocalStage(t), background: "#171717", objects: [] };
 }
 
 function frames<T>(
