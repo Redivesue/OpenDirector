@@ -23,3 +23,12 @@ Personal design prototypes for discussing OpenDirector RFCs. Not shipped feature
 - Browser checks cover rendering of 26 routes in both languages plus type switching, canvas node creation, text editing and opening the motion editor, with no captured console errors in those checks.
 - 未逐一验证每个按钮、拖拽组合及模拟任务的完整过程；未验证真实生成或真实模型服务。
 - Every button, drag combination and simulated task completion path has not been tested. Real generation and live model services are outside this validation.
+
+## 产品需求 Wiki 第一版 / Product requirements wiki v1
+
+- [在线访问 / Live wiki](https://redivesue.github.io/OpenDirector/product-prd-1/)
+- 依据产品原型稿件 1 整理：5 大类、20 个模块群、121 个功能点，每个功能点有 PRD 和代码核查卡片（用户入口、Agent 入口、已落地、未落地、代码依据）。
+- Derived from product prototype 1: 5 categories, 20 module groups and 121 feature points. Each point has a PRD and a code-audit card (user entry, agent entry, landed, gaps, code evidence).
+- 状态四档：完整可用 / 代码有·无入口 / 部分落地 / 未实现。核查基于 2026-12-07 的仓库代码静态阅读，未逐项实机运行。
+- Four statuses: fully usable / implemented but no UI entry / partially landed / not implemented. The audit is a static code reading as of 2026-12-07; features were not run end to end.
+- 单文件 HTML，内容仅中文。Single-file HTML; content is in Chinese only.
