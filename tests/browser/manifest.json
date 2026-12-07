@@ -6,6 +6,12 @@
       "note": "Bilingual director entry, canvas gestures, independent scenes, rejected save/retry and reload through the isolated local API."
     },
     {
+      "file": "antigravity_trace.mjs",
+      "previewSafe": true,
+      "lanes": ["extended", "production"],
+      "note": "Bilingual Trace error visibility with synthetic Antigravity events, including empty and partial responses. No model calls."
+    },
+    {
       "file": "canvas_creation.mjs",
       "helper": true
     },
