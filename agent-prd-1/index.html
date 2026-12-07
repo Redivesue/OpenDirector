@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenDirector Agent PRD</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#ffffff;--side:#f0efec;--ink:#1f1f1d;--muted:#6b6a66;--line:#e3e1dc;
+  --accent:#3b5bdb;--accent-soft:#e8ecfd;
+  --done:#2f8f5b;--done-bg:#e3f4ea;--hidden:#7048c8;--hidden-bg:#efe9fb;--partial:#b7791f;--partial-bg:#fbf0dc;--todo:#7a7a85;--todo-bg:#ececf0;
+  --code:#f1f0ed;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#161615;--panel:#1d1d1c;--side:#1a1a19;--ink:#ecebe7;--muted:#9b9a95;--line:#2e2d2b;
+  --accent:#8ea2ff;--accent-soft:#252b45;
+  --done:#6fcf97;--done-bg:#1d3326;--hidden:#b79cf5;--hidden-bg:#2c2440;--partial:#f0b45a;--partial-bg:#3a2e1a;--todo:#a4a4ad;--todo-bg:#2a2a2f;--code:#262624;
+}}
+:root[data-theme="dark"]{
+  --bg:#161615;--panel:#1d1d1c;--side:#1a1a19;--ink:#ecebe7;--muted:#9b9a95;--line:#2e2d2b;
+  --accent:#8ea2ff;--accent-soft:#252b45;
+  --done:#6fcf97;--done-bg:#1d3326;--hidden:#b79cf5;--hidden-bg:#2c2440;--partial:#f0b45a;--partial-bg:#3a2e1a;--todo:#a4a4ad;--todo-bg:#2a2a2f;--code:#262624;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.app{display:grid;grid-template-columns:300px 1fr;height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);overflow:auto;padding:18px 14px 40px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15px;margin:2px 6px 14px;cursor:pointer}
+.brand small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.search{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px}
+.filters{display:flex;gap:6px;margin:10px 0 14px;flex-wrap:wrap}
+.filters button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer}
+.filters button.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.tree details{margin:2px 0}
+.tree summary{list-style:none;cursor:pointer;padding:5px 6px;border-radius:6px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.tree summary::-webkit-details-marker{display:none}
+.tree summary:before{content:"▸";color:var(--muted);font-size:11px;width:10px;transition:transform .15s}
+.tree details[open]>summary:before{transform:rotate(90deg)}
+.tree summary:hover{background:var(--line)}
+.tree .cat>summary{font-weight:650}
+.tree .grp{margin-left:12px}
+.tree .grp>summary{color:var(--muted);font-weight:550}
+.tree .leaf{display:flex;align-items:center;gap:8px;margin-left:30px;padding:4px 8px;border-radius:6px;font-size:13px;color:var(--ink);cursor:pointer}
+.tree .leaf:hover{background:var(--line);text-decoration:none}
+.tree .leaf.active{background:var(--accent-soft);color:var(--accent)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.dot.full{background:var(--done)}.dot.hidden{background:var(--hidden)}.dot.partial{background:var(--partial)}.dot.todo{background:transparent;border:1.5px solid var(--todo)}
+main{overflow:auto}
+.page{max-width:900px;margin:0 auto;padding:36px 40px 80px}
+.crumb{font-size:13px;color:var(--muted);margin-bottom:10px}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.badge.full{background:var(--done-bg);color:var(--done)}.badge.hidden{background:var(--hidden-bg);color:var(--hidden)}.badge.partial{background:var(--partial-bg);color:var(--partial)}.badge.todo{background:var(--todo-bg);color:var(--todo)}
+h1{font-size:28px;line-height:1.3;margin:0 0 14px}
+h2{font-size:19px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 8px}
+p{margin:8px 0}
+ul,ol{padding-left:22px;margin:6px 0}
+li{margin:3px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--side);font-weight:600}
+.md table:first-of-type td:first-child{width:96px;color:var(--muted);white-space:nowrap}
+.pager{display:flex;justify-content:space-between;gap:12px;margin-top:44px;padding-top:16px;border-top:1px solid var(--line);font-size:14px}
+.pager a{display:block;max-width:48%}
+.pager small{display:block;color:var(--muted);font-size:12px}
+/* home */
+.hero p{color:var(--muted);margin:0 0 4px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0 8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--muted)}
+.bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--todo-bg);margin-top:8px}
+.bar i{display:block}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin:14px 0 4px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.catcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.cathead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.cathead h2{border:0;margin:0;padding:0;font-size:18px}
+.cathead small{color:var(--muted);font-size:13px}
+.grprow{display:grid;grid-template-columns:180px 1fr;border-top:1px solid var(--line)}
+.grprow:first-of-type{border-top:0}
+.grpname{padding:12px 18px;font-weight:600;font-size:14px;background:var(--side)}
+.grpname small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.items{padding:6px 10px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px;border-radius:6px;font-size:14px;color:var(--ink)}
+.item:hover{background:var(--side);text-decoration:none}
+.item .id{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;margin-right:8px}
+.empty{color:var(--muted);padding:30px 0}
+.menu-btn{display:none}
+.audit{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:14px 18px;margin:16px 0 6px}
+.audit h4{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:8px}
+.audit dl{display:grid;grid-template-columns:84px 1fr;gap:6px 12px;margin:0;font-size:14px}
+.audit dt{color:var(--muted)}.audit dd{margin:0}
+.audit ul{margin:0;padding-left:18px}
+.audit .ev code{font-size:12px}
+.focus{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:18px 0}
+.focus h3{margin:0 0 8px;font-size:15px}
+.focus p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.new{display:inline-block;margin-left:6px;font-size:10.5px;line-height:1;padding:2px 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);vertical-align:1px}
+@media (max-width:820px){
+  .app{grid-template-columns:1fr}
+  aside{position:fixed;inset:0 20% 0 0;z-index:5;transform:translateX(-105%);transition:transform .2s;box-shadow:0 0 30px rgba(0,0,0,.2)}
+  body.nav aside{transform:none}
+  .menu-btn{display:inline-block;position:sticky;top:0;margin:10px 16px 0;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;font-size:13px}
+  .page{padding:16px 16px 60px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .grprow{grid-template-columns:1fr}
+}
+</style><style>.dot.full,.badge.full{}.page dt{color:var(--muted)}.chip{display:inline-block;font-size:11px;border-radius:4px;padding:0 5px;background:var(--accent-soft);color:var(--accent);margin-left:auto}.meta{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px;font-size:13px}.meta span{border:1px solid var(--line);border-radius:999px;padding:1px 10px;background:var(--panel)}.md table:first-of-type td:first-child{width:auto;white-space:normal}.tree .leaf span.t{flex:1}</style>
+</head><body><div class="app"><aside><div class="brand" onclick="location.hash=''"><div>Agent PRD Wiki<small>过程呈现与协作 · 草稿 2026-12-08</small></div></div>
+<input class="search" id="q" placeholder="搜索功能点…" autocomplete="off"><div class="filters" id="filters"></div><nav class="tree" id="tree"></nav></aside>
+<main id="main"><button class="menu-btn" onclick="document.body.classList.toggle('nav')">☰ 目录</button><div class="page" id="page"></div></main></div>
+<script>
+window.PAGES = [
+['overview','产品需求总览（PRD）',`# Product Requirements Document: Agent 过程呈现与协作
+
+| 项 | 内容 |
+| --- | --- |
+| Author | Redivesue |
+| Date | 2026-12-08 |
+| Status | Draft（征求意见中） |
+| 代码基线 | upstream/main \`baef8678\`；静态阅读 + M0 探针（2026-12-08，见「M0 探针结果」页） |
+
+## 1. Summary
+把原型里的 Agent 体验落到产品里：用户说一句话，看到授权范围、分步计划、每步产出和交付说明，并能随时决定、停止、继续。第一版用 Antigravity CLI（\`agy\`）跑通，机制设计成其他 harness 也能用。
+
+## 2. Contacts
+| 人 | 角色 |
+| --- | --- |
+| Redivesue | PRD 作者；agent 模块共同负责人 |
+| FayeSpica、Zhangbo-cn、wuli666 | agent 模块共同负责人，事件协议与新命令需要他们评审 |
+
+## 3. Background
+原型的 Agent 部分收到好评，要求落地。当前产品的问题（见产品实机截图和代码）：
+- **看不懂**：过程是「执行记录 · 7 次调用」套一层同名「执行记录」，里面是命令名和原始 JSON。两层来自 \`AssistantReply.tsx\` 的历史折叠和 \`ToolGroup\` 用了同一条文案。
+- **看不到计划**：界面已能显示 \`plan\`，但只有 DeepSeek 适配器发这个事件。agy 只回传正文增量（\`agent/antigravity.py\` 的 \`events()\`）。
+- **看不到产出**：做出来的节点、素材没有挂在步骤下。
+- **链接打不开**：最终回复里的本地文件链接显示为 \`[blocked]\`（截图可见；原因推测是 Markdown 链接安全策略，待复现）。
+
+为什么是现在：原型已确认交互方向，且现有三样基础可复用——统一的工具网关、\`plan\` 事件通道、对话持久化。
+
+## 4. Objective
+让用户不展开原始数据，就能回答四个问题：它打算做什么、做到哪了、做出了什么、需要我做什么。
+
+Key Results（首个计划时限和上报开销两项已于 2026-12-08 确认，其余目标值仍是本稿假设；基准场景为产品发布动效，agy 连续跑 10 次）：
+1. 10 次中至少 9 次出现可读的分步计划，且首个计划在发送后 30 秒内出现（原定 15 秒，M0 实测达不到）。
+2. 步骤状态与工具网关记录 100% 一致：没有「显示完成但调用失败」。
+3. 计划上报带来的耗时增加不超过 25 秒（原定「不超过 10%」，M0 小任务实测达不到，改为绝对值）。
+
+## 5. Market Segment(s)
+- **维护者兼首批使用者**：本机装有多个 CLI，需要看清 agent 做了什么，才敢让它改工程。
+- **视频创作者**：给一个目标后希望少盯着看，只在要花钱、要选方案时被打断。
+- 限制：本地优先；用户自带 CLI 和登录；中英双语。
+
+## 6. Value Proposition(s)
+### 维护者兼使用者
+- **Who**：跑多 harness 的维护者。
+- **Why**：要判断一次运行是否可信、哪里出错。
+- **What before**：逐层展开 JSON，对照画布猜。
+- **How**：计划、步骤产出、失败原因在对话里直接呈现，原始数据一层可达。
+- **What after**：几秒内定位问题步骤；换 harness 界面不变。
+- **Alternatives**：看终端原始轨迹，信息全但要自己拼。
+
+### 视频创作者
+- **Who**：用一句话让助手做片子的人。
+- **Why**：想拿到可用成片，同时不失去控制。
+- **What before**：不知道进度，不敢离开；停止只有一个开关。
+- **How**：授权范围先说清，需要决定时给决定卡，停止分清后果。
+- **What after**：放心离开，回来看交付说明。
+- **Alternatives**：手动在画布上一步步操作。
+
+价值主张：**每一步看得见、停得住、改得动，换哪个 agent CLI 都一样。**
+
+## 7. Solution
+### 7.1 UX
+交互以原型为准：[在线原型](https://redivesue.github.io/OpenDirector/product-prototype-1/#/canvas/blank)。一次运行是一张卡：标题与状态 → 授权范围 → 步骤（图标、标题、工具标签、产出）→ 交付说明与指标 → 后续动作。
+
+### 7.2 Key Features
+见左侧功能树：过程呈现、反馈与控制、交付与技能、harness 底座四类。
+
+### 7.3 Technology
+见「架构设计」「事件协议」「Harness 适配矩阵」三页。
+
+### 7.4 Assumptions and open questions
+| 编号 | 问题 | M0 结论 |
+| --- | --- | --- |
+| Q1 | agy 能否稳定上报计划 | **能**：三种约定共 20 个多步任务全部在首次写入前上报。代价是耗时，见 M0 页 |
+| Q2 | stream-json 工具步骤结构 | **与夹具一致**；但命令退出码非 0 时仍是 \`DONE\` |
+| Q3 | \`agy acp\` 能给什么 | 原生计划工具 \`update_steps\`、逐条权限请求、思考片段；没有 \`--settings\` |
+| Q4 | \`motion_inspect\` 帧图能否引用 | **部分**：一张拼接胶片图，给了输出目录才落盘，不是工程素材 |
+| Q5 | 打印模式下能否只停文字 | 未测；第一版只提供两种停止 |
+| Q6 | Key Results 阈值 | 首个计划 30 秒内、上报开销不超过 25 秒，2026-12-08 已确认 |
+| Q7 | 长任务（数分钟）上固定开销占比是否可接受 | 未测 |
+
+## 8. Release
+| 里程碑 | 内容 | 退出条件 | 估计 |
+| --- | --- | --- | --- |
+| M0 探针（已完成） | Q1–Q4 | 见「M0 探针结果」页 | — |
+| M1a 最小切片 | C1-4、A3-1、D2-3、D1-1、D1-2、D1-4、D2-4、A1-1、A1-3、A2-1、C2-4、D3-4（12 项） | 基准场景在 agy 上能看到计划、步骤和节点引用 | 约 2 周（假设，未经工程评估） |
+| M1b 补齐体验 | M1 其余 30 项，先 P0 后 P1（决定卡、停止后续编排、交付说明在内） | 达到 Key Results | 约 3–4 周（假设） |
+| M2 全 harness | 各适配器映射、能力声明、降级、一致性测试台 | 每个已装载 harness 过测试台 | 1–2 周 |
+| M3 技能与沉淀 | 技能声明阶段、示例库、沉淀与审核 | 产品讲解流程可沉淀并复用 | 另估 |
+
+M1 标记项共 42 个，不能当作一次交付，先做 M1a。其中 C1-4（链接被拦）和 A3-1（两层执行记录）不依赖新协议，可以单独先提 PR。
+
+**第一版不做**：不重写 harness 运行时（沿用现有结构，在 #488 重构之前不另起抽象层）；不做常驻终端注入；不调用 agy 未公开的内部 RPC；不做子代理树；不做多人协作；不改画布现有交互。
+`],
+['arch','架构设计',`# 架构设计
+
+## 一句话
+**过程信息以 OpenDirector 自己的账本为准，harness 原生事件只做补充。**
+
+## 分层
+| 层 | 做什么 | 现有代码 | 本次改动 |
+| --- | --- | --- | --- |
+| Harness 进程 | 跑厂商 CLI | \`agent/native.py\`、\`jiuwenswarm.py\` | 不改启动方式 |
+| 适配器 | 原生事件 → 统一事件 | \`antigravity.events()\`、\`pi.events()\`、\`deepseek.events()\`、\`text_events()\` | 补 tool / plan / thinking 映射 |
+| 工具网关 | 所有项目读写的唯一入口 | \`cli_transport.py\`、\`gateway.py\` | 归属步骤、产出引用、停止闸门 |
+| 对话服务 | 流式下发与持久化 | \`apps/api/.../agent.py\` | 持久化运行记录 |
+| 界面 | 渲染 | \`AssistantReply.tsx\`、\`assistantActivity.ts\` | 运行卡组件 |
+
+## 计划从哪来（三级来源）
+1. **declared**：agent 调用 \`opendirector run …\` 上报（D1-4）。任何能执行 CLI 的 harness 都可用，信息最全。
+2. **native**：harness 原生计划事件映射为同一结构（DeepSeek 已有；其他以 M0/M2 实测为准）。
+3. **derived**：没有计划时，按工具调用分组生成步骤（A1-8）。只描述已发生的事，不预告未来步骤。
+
+仲裁规则见 D1-5。
+
+## 上报只做一次，其余由网关推导
+M0 实测：耗时主要花在模型回复轮次上，每多一轮约十到二十秒；逐步汇报会打断 agent 把多条命令打包发出。因此采用**精简约定**：
+- agent 只声明一次计划，和首批业务命令在同一轮发出。
+- 业务命令带 \`--step <id>\`。
+- 步骤完成由网关推导：下一步开始或回合正常结束时，前一步无失败即完成。
+- 交付说明里的事实部分（产出、调用数、用时）由网关生成；agent 的文字总结用最终回复。
+- \`run ask\` 只在确实需要用户选择时使用。
+
+## 参考实现的借鉴与取舍
+**只借鉴设计，不复制代码。**
+
+| 做法 | 我们 |
+| --- | --- |
+| 适配器产出归一事件（文本、推理、工具请求/完成、错误、取消） | 采纳，扩展现有 \`ChatEvent\`，不换协议 |
+| 声明式能力表，不写 \`if harness == x\` | 采纳精简版（D2-1） |
+| 能力是「声明」，测试台实测校验漂移 | 采纳（D2-11） |
+| todo 归一：content / status / activeForm / id，带数量和大小上限 | 采纳字段与上限思路 |
+| 审批请求沿用 MCP elicitation 形状 | 决定卡与授权卡复用这个形状 |
+| agy 原生模式：tmux 注入 TUI + 内部 RPC 轮询 | **不采纳**：依赖未公开接口，维护成本高 |
+| agy SDK 模式 | **不采纳**：走 API Key / Vertex，与用户用 CLI 登录的前提不符 |
+
+步骤级产出、授权范围、交付说明与指标、自检呈现、分级停止、技能沉淀，要在 OpenDirector 业务层自己做。
+
+## agy 的两条接入路径
+- **现行 stream-json（M1 采用）**：已上线，夹具显示有 \`init\`、\`step_update\`（\`ACTIVE/DONE/ERROR\`、\`tool_info\`）、\`result\`。
+- **\`agy acp\`（M0 已验证可用，M1 不切换）**：有原生计划和权限请求；但没有 \`--settings\`，现有沙箱与放行规则要改为由客户端逐条裁决，迁移面较大。它的上报开销尚未测量。
+`],
+['events','事件协议',`# 事件协议
+
+在现有 \`ChatEvent\`（\`src/backend/chat.ts\`）上**只增不改**。旧客户端忽略未知字段。以下名称是提议，需 agent 模块评审。
+
+| 事件 | 状态 | 关键字段 | 来源 |
+| --- | --- | --- | --- |
+| \`start\` / \`end\` | 已有 | conversation、error | 服务端 |
+| \`delta\` / \`replace\` | 已有 | text | 适配器 |
+| \`thinking\` | 已有 | 可选 text 摘要（新增） | 适配器 |
+| \`plan\` | 扩展 | entries[{id?, content, status, activeForm?, toolLabel?}]、source | 网关或适配器 |
+| \`tool\` | 扩展 | 既有字段 + stepId、origin(bridge/native)、refs[] | 网关或适配器 |
+| \`run\` | 新增 | title、scope、state(running/stopping/stopped/done/failed) | 网关 |
+| \`step_output\` | 新增 | stepId、note、refs[]、frames[]、finding{text, resolved} | 网关 |
+| \`decision\` | 新增 | id、mode(form)、message、options[]、impact、answer? | 网关 |
+| \`report\` | 新增 | did、highlights、checkAt[]、missing[]、actions[] | 网关 |
+| \`sources\` | 已有 | sources[] | 适配器 |
+
+## 引用类型 refs
+\`{type: canvasItem | asset | job | editorDocument, id, title}\`。由网关从命令回执提取，**不接受 agent 手写的 ID 直接渲染**：查不到对象就不出 chip。
+
+## 上限
+计划最多 20 步；单条文本 4096 字符；单次运行记录序列化不超过 256 KB；工具结果沿用现有 65536 字符截断。
+
+## 持久化
+写入助手消息：\`plan\`、\`tools\` 沿用，新增 \`run\`、\`outputs\`、\`decisions\`、\`report\`。指标（耗时、调用数）由服务端计算，不采信 agent 自报。
+`],
+['matrix','Harness 适配矩阵',`# Harness 适配矩阵
+
+「现状」来自对 \`baef8678\` 的静态阅读。原生能力一列未实测的标「待测」，**不代表不支持**。
+
+| Harness | 现有映射：正文 | 现有映射：原生工具 | 现有映射：plan | 现有映射：thinking | CLI 桥工具事件 | 计划上报(declared) |
+| --- | --- | --- | --- | --- | --- | --- |
+| antigravity | 有 | 无（丢弃 tool 步骤；原生数据可用） | 无（ACP 模式有） | 无（ACP 模式有） | 有 | 20/20（M0，假 CLI） |
+| deepseek | 有 | 有 | 有 | 有 | 以实测为准 | 待测 |
+| claude | 有 | 无 | 无 | 无 | 有 | 待测 |
+| codex | 有 + 来源 | 无 | 无 | 无 | 有 | 待测 |
+| opencode / default | 有 | 无 | 无 | 无 | 以实测为准 | 待测 |
+| pi | 有 | 无 | 无 | 无 | 以实测为准 | 待测 |
+| jiuwenswarm | 有 | 有 | 无 | 无 | 网关直接执行 | 待测（工具调用而非 CLI） |
+
+## 降级原则
+| 缺什么 | 界面怎么办 |
+| --- | --- |
+| 没有 declared 也没有 native 计划 | 派生分组，标题写「已执行的步骤」 |
+| 没有 thinking | 状态行只显示正在执行的调用 |
+| 没有原生工具事件 | 只显示项目操作，注明「CLI 内部操作未记录在此，见 Trace」 |
+| 不能恢复会话 | 「继续」改为带上已完成清单开新一轮 |
+
+界面按**能力**分支，不按 harness 名称分支。
+`],
+['m0','M0 探针结果',`# M0 探针结果
+
+2026-12-08 实测：agy 1.5.25，模型 \`gemini-4-neon-low\`，沿用现有适配器的指令与权限设置。**\`opendirector\` 是只记录调用的假命令**，任务是建 2–3 个文本节点。样本小，只能看方向。
+
+## 上报约定的代价（同样 5 个任务）
+| 约定 | 平均耗时 | 模型回复轮次 | 平均 token | 首个计划（中位） |
+| --- | --- | --- | --- | --- |
+| 不上报 | 31.7 s | 2.0 | 13,297 | — |
+| **精简**：报一次计划，其余推导 | 52.2 s | 3.0 | 12,266 | 20.8 s |
+| 改进：先报计划，逐步汇报 | 76.6 s | 5.6 | 21,632 | 22.7 s |
+| 原案：计划写文件，逐步汇报（10 个任务） | 103.8 s（前列同款 5 个） | 8.2 | 32,305 | 41.8 s |
+
+结论：采用精简约定。它仍多约 20 秒；不愿付这个代价的场景用派生分组（零开销）。
+
+## 遵从情况
+- 原案 10/10、改进 5/5、精简 5/5：首次写入前都声明了计划，写命令都带了正确的 \`--step\`。
+- 纯问答 2/2 没有声明计划。
+- 只要 \`capabilities\` 里列出 \`run\` 命令，没有任何约定时 5 次中 3 次也会自己调用并明显变慢。**这些命令不能无条件出现在能力清单里。**
+
+## stream-json 实际结构
+- \`step_update\` 含 \`step_type\`（user_input / agent_response / tool）、\`state\`、\`tool_info{name, parameters, output, error}\`；回复步骤带 \`usage\`。
+- 命令退出码非 0 时 \`state\` 仍为 \`DONE\`，退出码写在 \`output\` 文本开头。
+- 写文件步骤没有 \`output\`。
+- 用绝对路径调用 \`opendirector\` 会被 \`command(opendirector)\` 规则拒绝；整轮回复为空，带 \`denied_actions\`。
+
+## agy acp
+- 握手成功：支持加载、恢复、分叉会话，图片输入。
+- 一次任务中看到 \`tool_call\` / \`tool_call_update\`、\`agent_thought_chunk\`、\`usage_update\`，计划以 \`update_steps\` 工具调用给出（状态 pending / in_progress / done）。
+- 每条命令发 \`session/request_permission\`（允许一次 / 拒绝一次）。
+- stream-json 模式的工具清单里没有 \`update_steps\`。
+
+## motion_inspect（静态阅读）
+返回拼接胶片图（data URL），只有传了 \`outputDir\` 才写成文件，位于执行目录。要在对话里显示，网关需登记并提供访问。
+
+## 没测
+真实工程与真实 CLI、长任务、其他模型和思考档位、技能加载后的遵从率、ACP 的耗时、其他 harness。
+
+原始数据与脚本未随本页发布。
+`],
+];
+
+</script>
+<script>
+window.TREE=[];window.F={};
+window.cat=(id,name,desc)=>TREE.push({id,name,desc,groups:[]});
+window.grp=(id,name)=>TREE[TREE.length-1].groups.push({id,name,items:[]});
+// f(id, 名称, 里程碑, 优先级, 状态, PRD)
+window.f=(id,n,m,p,st,d)=>{const c=TREE[TREE.length-1];c.groups[c.groups.length-1].items.push(id);F[id]={id,n,m,p,st,...d};};
+
+cat('A','过程呈现','一次运行在对话里长什么样');
+grp('A1','运行卡与计划');
+f('A1-1','运行卡容器与整体状态','M1','P0','todo',{
+goal:'一次多步任务收成一张卡，用户一眼知道它在做什么、结束没有。',
+now:'过程分散为「执行计划」折叠、「执行记录」折叠和正文，没有统一容器和整体状态。',
+ev:['src/canvas/AssistantReply.tsx'],
+ui:['头部：任务图标、标题（如「动效成片 · 自主编排」）、右侧状态徽标或停止按钮。','主体依次为：授权范围、步骤列表、交付说明、后续动作。','进行中默认展开；结束后保留展开最新一张，历史卡收成一行：标题 + 状态 + 步数。'],
+rule:['出现 `run` 或 `plan` 事件时用运行卡；纯问答回复保持现有样式。','状态：running / stopping / stopped / done / failed。状态只由服务端给出。','一条助手回复最多一张运行卡。','用户手动展开或收起后，流式更新不得改变它。'],
+data:['`run{title, scope, state}`；无 title 时取用户指令前 24 字。'],
+hx:'所有 harness 一致。无 `run` 事件时由服务端按首个 plan 或第 2 个工具调用自动开卡。',
+edge:['只有 1 次读取调用：不开卡，沿用单行调用。','刷新页面：按持久化记录原样恢复，进行中的显示真实当前状态。'],
+ac:['发送基准指令后出现运行卡，状态从进行中变为已完成。','「天为什么是蓝的」这类纯问答不出现运行卡。','收起后继续接收事件，卡保持收起。'],
+no:'不做独立的运行中心页面。',dep:'D1-1、D1-2'});
+f('A1-2','授权范围声明','M1','P0','todo',{
+goal:'动手前说清会新建什么、花什么、不会动什么。',
+now:'没有任何范围声明。',ev:[],
+ui:['运行卡头部下方一段灰字，例：「在本画布新建节点、生成 1 张图、渲染 1 段视频；不改动已有节点。」','实际操作超出声明时，该段下方出现黄色提示并列出超出项。'],
+rule:['由一次性 `run plan` 的 scope 字段提供：新建对象类型、预计生成次数（按类型）、是否修改已有对象。M0 的精简约定不含 scope，加入后的遵从率和耗时待测。','展示文案由客户端按结构化字段生成（保证双语），agent 的自由备注单独一行。','网关比对实际写操作与声明；超出时第一版只提示，不拦截（拦截见 B1-2）。','没有 scope 时显示「本次未声明范围」，不得编造。'],
+data:['`scope{create:[kind], generate:{image,video,audio}, modifiesExisting:bool, note?}`'],
+hx:'declared 来源才有；native / derived 一律显示未声明。',
+edge:['计费模型：生成次数后标「计费」，数据取模型配置。','修订计划扩大了范围：保留原声明并追加「已扩大」。'],
+ac:['声明生成 1 张图而实际提交 2 次时出现超出提示。','derived 运行不显示任何虚构范围。'],
+no:'不做费用金额估算。',dep:'A1-1、D1-4'});
+f('A1-3','分步计划列表（Planner）','M1','P0','partial',{
+goal:'像原型那样给出编号步骤，让用户知道全程和当前位置。',
+now:'已有 `plan` 事件和折叠有序列表，默认收起；只有 DeepSeek 发事件。',ev:['src/canvas/AssistantReply.tsx（cw-chat-plan）','agent/deepseek.py events()'],
+ui:['纵向步骤行：左侧序号圆点（等待=数字，进行=转圈，完成=对勾，失败=叉）。','右侧：步骤标题（动词开头）、工具标签、展开区放产出。','默认展开，不需点击。步骤超过 8 步时已完成的前几步合并为「已完成 N 步」。'],
+rule:['未开始的步骤只显示标题，不显示产出。','标题由 agent 给出，用用户的语言；最长 40 字，超出截断并悬停看全文。','同一时刻通常一个进行中；并行时允许多个。','步骤 id 稳定，修订计划时靠 id 对齐。'],
+data:['`plan.entries[{id, content, activeForm?, status, toolLabel?}]`','status：pending / in_progress / completed / failed / skipped'],
+hx:'declared 与 native 共用此结构；native 无 id 时按序号生成，只在本轮内稳定。',
+edge:['0 步或超过 20 步：拒绝上报并返回可读错误，让 agent 重报。','只有 1 步：不显示列表，仅运行卡标题。'],
+ac:['agy 基准运行显示 5–8 个步骤，顺序与实际操作一致。','步骤状态实时变化，不需刷新。'],
+no:'用户暂不能手动增删改步骤。',dep:'D1-4、D1-5'});
+f('A1-4','步骤状态机与一致性','M1','P0','todo',{
+goal:'界面上的「完成」必须是真的完成。',
+now:'计划状态完全采信适配器；与工具结果无关联。',ev:['apps/api/.../agent.py（steps = event[entries]）'],
+ui:['失败步骤标红并直接显示一句原因。','「后台仍在生成」的步骤显示进行中样式和任务数，不显示对勾。'],
+rule:['合法迁移：pending→in_progress→completed|failed；pending→skipped；failed→in_progress（重试）。','步骤内最后一次写操作失败时，agent 报 completed 也显示 failed，除非之后有同类操作成功。','步骤关联的生成任务未终态时显示「后台生成中」（复用现有 jobsRunning 判定）。','运行结束时仍为 in_progress 的步骤改为「未完成」。'],
+data:['服务端合成 `effectiveStatus`。完成状态默认由网关推导：下一步开始或回合正常结束且本步无失败。'],
+hx:'对所有来源生效；native 步骤无工具归属时按自报状态显示。',
+edge:['agent 跳过步骤直接做下一步：前一步标 skipped。','进程崩溃：全部进行中步骤置为未完成。'],
+ac:['人为让第 3 步写命令失败，该步不出现对勾。','结束后没有任何步骤停留在转圈。'],
+no:'不做步骤级人工改状态。',dep:'A1-3、D1-4；复用 assistantActivity.ts 的 toolDisplayStatus'});
+f('A1-5','步骤工具标签','M1','P1','todo',{
+goal:'给懂行的用户一个简短线索：这一步用了什么。',
+now:'调用名直接作为行标题。',ev:['assistantActivity.ts toolLabel()'],
+ui:['步骤标题右侧等宽小标签，如 `motion_inspect`、`voice create`、技能名。','点击展开该步骤的调用明细（A3-1）。'],
+rule:['优先用网关归属到该步的调用名（事实），没有调用时才用 agent 给的 toolLabel。','多种调用最多显示 2 个，其余「+N」。','不显示绝对路径、UUID。'],
+data:['由 `tool.stepId` 聚合。'],hx:'一致。',
+edge:['无调用的纯思考步骤：不显示标签。'],
+ac:['标签与展开后的调用名一致。','任何标签中不出现临时目录路径。'],no:'不做标签图标库。',dep:'A1-3'});
+f('A1-6','步骤内进行中反馈','M1','P1','todo',{
+goal:'长步骤期间也能看到在动。',
+now:'只有底部一行状态文字。',ev:['assistantActivity.ts activityProgress()'],
+ui:['进行中步骤下显示步骤标题与最近一次工具动作（如「正在新建节点」）。','超过 30 秒显示已用时；有任务百分比时显示进度条。'],
+rule:['进度条只用真实任务进度；没有数值时显示不定进度，不做假动画百分比。','超过 120 秒无任何事件：显示「仍在运行，N 秒无新进展」。'],
+data:['最近一次工具事件的标签；任务进度来自现有 job 状态查询。`activeForm` 仅在 harness 原生计划提供时使用。'],hx:'无工具事件时只显示步骤标题。',
+edge:['标签页后台：恢复前台时一次性补到最新。'],
+ac:['渲染步骤期间能看到进度条或已用时。'],no:'不做剩余时间预估。',dep:'A2-5'});
+f('A1-7','计划修订','M1','P1','partial',{
+goal:'agent 中途改计划时，用户知道改了什么。',
+now:'新 plan 直接整体覆盖旧列表，无提示。',ev:['apps/api/.../agent.py'],
+ui:['新增步骤带「新增」标记；删除的步骤划线显示为 skipped。','头部出现一行「计划已调整」，可点开看原计划。'],
+rule:['按 id 合并；已完成步骤不可被删除或改回未开始。','只改标题不算修订。','每次修订附一句原因（可空）。'],
+data:['保留首版 `plan.original`。'],hx:'native 无 id 时整体替换，仅提示「计划已调整」。',
+edge:['一轮内修订超过 5 次：只保留首版和现版。'],
+ac:['自检发现问题追加修正步骤时，界面出现「新增」。','已完成步骤始终保留。'],no:'不做版本逐次对比。',dep:'A1-3'});
+f('A1-8','无计划时的派生分组','M1','P0','partial',{
+goal:'不支持上报计划的 harness 也不能退回原始调用列表。',
+now:'相邻调用合并成一组，组名只有数量。',ev:['assistantActivity.ts replyParts()'],
+ui:['卡标题「已执行的步骤」。','按业务类别分组成行：读取工程、读取技能、改画布、生成素材、编辑时间线、渲染导出、其他。','行内显示次数，如「改画布 ×3」。'],
+rule:['只归纳已发生的调用，**不显示未来步骤、不显示总步数**。','连续同类调用合并；类别按命令名映射表决定。','首个正式计划到达后，用计划替换派生视图，已有调用按时间归入。'],
+data:['映射表放客户端，未知命令归「其他」并保留原名。'],hx:'所有 harness 的兜底。',
+edge:['调用超过 50 个：沿用现有「显示更早」分页。'],
+ac:['关闭计划上报后跑基准场景，看到分组行而非嵌套执行记录。'],no:'不用模型生成分组标题。',dep:'A3-2'});
+
+grp('A2','步骤产出');
+f('A2-1','节点与素材引用 chip','M1','P0','partial',{
+goal:'步骤做出了什么，点一下就到画布上。',
+now:'结果卡在回复层面展示已发布素材和时间线，可定位画布；不挂在步骤下。',ev:['src/canvas/AssistantResultCard.tsx','src/canvas/assistantResults.ts'],
+ui:['步骤产出区显示 `@节点名` chip。','点击：画布移动到节点并选中；悬停显示缩略和类型。','超过 6 个折叠为「+N」。'],
+rule:['引用由网关从命令回执提取，不解析正文里的 `@`。','节点改名后 chip 跟随新名；删除后置灰并提示「已删除」。','读取操作不产生 chip。'],
+data:['`step_output.refs[{type,id,title}]`'],hx:'走 CLI 桥的操作都有；原生文件操作没有。',
+edge:['引用在其他画布：提示后切换。','同一节点被多步修改：每步都显示。'],
+ac:['基准运行中新建的 Brief、动效、视频节点都能从对应步骤点击定位。'],no:'不在 chip 上提供编辑操作。',dep:'D1-1'});
+f('A2-2','步骤产出摘要','M1','P1','todo',{
+goal:'一句话说清这步结果，不用看 JSON。',now:'没有。',ev:[],
+ui:['chip 后一句灰字，如「讲解稿 4 句 · 20 秒」。','节拍、清单类内容用短行列表，最多 5 行。'],
+rule:['默认由网关给事实摘要（如「新建 2 个节点」）。','`run step --note` 为可选，最长 120 字；精简约定不要求，因为单独调用会多一轮模型回复。'],
+data:['`step_output.note`'],hx:'无 declared 能力时只用事实摘要。',
+edge:['note 与回执矛盾时以步骤状态为准（A1-4）。'],
+ac:['每个已完成步骤都有 chip 或一句摘要。'],no:'不自动翻译 agent 写的内容。',dep:'D1-4'});
+f('A2-3','媒体缩略与抽帧','M1','P2','todo',{
+goal:'在对话里直接看到做出的画面。',now:'有素材展示组件，未用于步骤。',ev:['src/canvas/AssistantMedia.tsx'],
+ui:['图片、视频产出显示缩略图；自检步骤显示 `motion_inspect` 的拼接胶片图。','问题时间点写在图下，点击放大。'],
+rule:['只显示工程内素材或网关登记的帧文件，不加载任意本地路径和外链。','缩略图懒加载。'],
+data:['`step_output.frames[{assetRef, t, bad}]`'],hx:'一致；依赖业务工具返回帧。',
+edge:['帧文件已清理：显示时间码占位。'],
+ac:['自检步骤能看到胶片图（需网关登记该文件）；取不到时只列时间点。'],no:'不在对话里做逐帧播放。',dep:'Q4'});
+f('A2-4','自检发现与修正','M1','P1','todo',{
+goal:'让用户看到它自己检查出了什么、改好没有。',now:'没有结构化呈现。',ev:['application/motion_director_agent.py'],
+ui:['黄色条：时间点 + 问题。','修正并复检后变绿：改了什么 + 复检通过。'],
+rule:['未修复的发现保留黄色，并进入交付说明的「还需要」。','只有复检调用发生过，才允许显示「复检通过」，否则显示「已修改，未复检」。'],
+data:['`step_output.finding{text, at?, resolved, rechecked}`'],hx:'发现由技能指引 agent 在后续命令里顺带上报；未上报时只显示检查次数。上报遵从率与耗时未测。',
+edge:['多个发现：逐条列出，超过 3 条折叠。'],
+ac:['故意缩小字号后运行，出现发现条并在修正后转绿。'],no:'不做自动评分。',dep:'A2-2、C2-4'});
+f('A2-5','后台生成任务进度','M1','P0','partial',{
+goal:'视频等异步任务的进度和结果回到发起它的步骤。',
+now:'调用能标出「后台仍在生成」；进度在节点和生成历史里看。',ev:['assistantActivity.ts toolDisplayStatus()','src/canvas/traceJobs.ts'],
+ui:['步骤下每个任务一行：节点 chip、模型、状态、进度。','任务完成后换成结果 chip；失败给原因和「查询原任务」。'],
+rule:['助手回合结束后任务仍在跑时，运行卡显示「回复已结束，N 个任务进行中」并持续更新。','失败重试走现有查询原任务，不自动重复提交。'],
+data:['按 job id 订阅现有任务状态。'],hx:'一致。',
+edge:['超过 10 个任务：汇总行 + 展开。'],
+ac:['回合结束后任务完成，卡内状态自动更新。'],no:'不做本机 GPU 队列（见主 PRD B3-4）。',dep:'A2-1'});
+
+grp('A3','执行明细与实时状态');
+f('A3-1','单层执行明细','M1','P0','partial',{
+goal:'去掉截图里两层同名「执行记录」。',
+now:'历史折叠和 ToolGroup 用同一文案 `assistant.reply.tools`，形成套娃；缩进逐层增加。',ev:['src/canvas/AssistantReply.tsx（cw-chat-execution-history、ToolGroup）'],
+ui:['明细只有两层：步骤 → 调用。展开调用直接看参数和结果。','无计划时：分组行 → 调用。','缩进最多 1 级。'],
+rule:['有运行卡时不再渲染独立的「执行记录」折叠。','中间旁白归入对应步骤（A3-6）。','默认收起明细，失败的调用默认露出一行。'],
+data:['`tool.stepId` 决定归属；缺省按时间归入当前进行中步骤。'],hx:'一致。',
+edge:['无步骤归属且无进行中步骤：放卡底「其他操作」。'],
+ac:['任何运行中都看不到两层同名标题。','380px 宽面板下状态文字不折行成「已完 / 成」。'],no:'不删除原始数据，只改层级。',dep:'A1-3'});
+f('A3-2','业务语义化调用行','M1','P0','partial',{
+goal:'调用行写人话：做了什么、对谁做。',
+now:'已知工具名有中英文标签；CLI 调用显示 `opendirector project …` 原命令并截断。',ev:['assistantActivity.ts TOOL_NAMES','agent/cli_transport.py（cliCommand）'],
+ui:['格式：动作 + 对象 + 耗时，如「读取工程 · 0.4s」「新建文本节点『分集表』」。','原命令放在展开区第一行。'],
+rule:['按命令名查文案表（双语）；对象名从参数或回执取。','未知命令显示原名，不猜。'],
+data:['新增 `assistant.tool.cli.*` 文案键，过 `check:i18n`。'],hx:'一致；原生工具另见 A3-5。',
+edge:['对象名超长截断。'],
+ac:['基准运行的全部调用行不出现被截断的原始命令。'],no:'不用模型改写。',dep:'D3-1'});
+f('A3-3','参数与结果查看器','M2','P2','partial',{
+goal:'需要时看原始数据，且不撑爆面板。',
+now:'两个折叠 `pre`；空参数显示 `{}`。',ev:['src/canvas/AssistantReply.tsx ToolActivity'],
+ui:['空参数整块隐藏。','代码框限高内部滚动，右上角「复制」「在 Trace 中查看」。','错误信息排在数据上方。'],
+rule:['沿用 65536 字符截断提示。','复制得到完整的已保存内容。'],data:['现有字段。'],hx:'一致。',
+edge:['非 JSON 文本原样显示。'],
+ac:['`{}` 不再出现；嵌套滚动只有一层。'],no:'不做 JSON 树编辑器。',dep:'A3-1'});
+f('A3-4','失败与被拒绝的调用','M1','P0','partial',{
+goal:'出错时直接看到原因和下一步。',
+now:'展开后显示错误；agy 越权且无回复时整轮报 `antigravity_denied`。',ev:['agent/antigravity.py _denied()'],
+ui:['失败行红色，原因一句直接可见。','被权限拒绝标「已拒绝」，写明请求了什么。','同一步内重试成功后，失败行折叠为「重试 1 次」。'],
+rule:['区分：参数错误、版本冲突、权限拒绝、服务不可用。','部分调用被拒但有回复时，也要逐条显示。'],
+data:['`tool{status, error, code}`；agy 的 `tool_info.error`。'],hx:'agy 需 D2-3 映射原生 ERROR 步骤。',
+edge:['错误文本含路径：脱敏（D3-4）。'],
+ac:['agy 尝试 `curl` 时界面显示一条已拒绝记录。'],no:'不做自动放权。',dep:'D2-3'});
+f('A3-5','原生工具步骤展示','M1','P1','todo',{
+goal:'读文件、跑命令这类 CLI 内部动作也能看到。',
+now:'agy 的 `step_type: tool` 被丢弃；仅 DeepSeek、JiuwenSwarm 发原生工具事件。',ev:['agent/antigravity.py events()','tests/test_antigravity_runtime.py 夹具'],
+ui:['与项目操作同列，图标区分，默认折叠合并为「读取文件 ×4」。'],
+rule:['`run_command` 且命令是 `opendirector` 的原生步骤与 CLI 桥事件是同一动作，**只保留桥事件**。','原生动作不产生节点 chip。','只展示工具名和关键参数，结果截断。'],
+data:['`tool{origin: native}`；agy 状态 ACTIVE/DONE/ERROR → running/complete/failed。'],hx:'按能力 nativeTools 开启。',
+edge:['复合命令无法判定是否重复：按原生事件显示并标注。'],
+ac:['agy 运行中每个项目操作只出现一次；技能文件读取可见。'],no:'不展示终端实时输出流。',dep:'D2-3、Q2'});
+f('A3-6','思考与过程旁白','M2','P2','partial',{
+goal:'旁白可读但不抢最终答复。',
+now:'中间文字并入执行历史；thinking 只作为「思考中」指示。',ev:['assistantActivity.ts replySections()'],
+ui:['旁白作为步骤内灰色小字，最多 2 行可展开。','思考内容默认不显示，只显示「思考中」。'],
+rule:['运行结束后正文只保留最后一段。','不持久化原始思考链。'],data:['`delta` 配合 textOffset；`thinking`。'],hx:'无 thinking 事件的不显示指示。',
+edge:['agent 把全部内容写在中间段、结尾为空：保留中间段为正文。'],
+ac:['结束后正文不含过程性自言自语。'],no:'不做思考链查看器。',dep:'A3-1'});
+f('A3-7','实时状态行','M1','P1','partial',{
+goal:'任何时刻知道它是在想、在做还是在等你。',
+now:'底部有进度行：运行调用 / 思考 / 计划步骤 / 回复中。',ev:['assistantActivity.ts activityProgress()'],
+ui:['优先级：等你决定 > 停止中 > 正在调用 > 思考中 > 当前步骤 > 回复中。','「等你决定」为黄色并可点击滚到决定卡。'],
+rule:['以 `role=status` 播报，同一状态不重复播报。'],data:['由现有事件和 `decision` 推导。'],hx:'一致。',
+edge:['断流：显示「连接中断，正在重连」。'],
+ac:['出现决定卡时状态行同步变为等你决定。'],no:'不做浮动全局状态条。',dep:'B1-1'});
+
+</script>
+<script>
+cat('B','反馈与控制','用户怎么插手、停下、继续');
+grp('B1','需要用户参与');
+f('B1-1','决定卡','M1','P0','todo',{
+goal:'需要选择时给结构化选项和影响，而不是一段话让人回复。',
+now:'只有文字建议回复。',ev:['src/canvas/suggestedReplies.ts'],
+ui:['标题「需要你决定」、问题、2–4 个选项按钮（首个为推荐）、每项一句影响。','另有「我来说」跳到输入框。','回答后卡变「已决定：…」。'],
+rule:['agent 调 `opendirector run ask` 后应结束本轮；用户点选后作为下一条消息发送并恢复会话。这样不依赖进程长时间阻塞，各 harness 通用。','提问未回答时，网关拒绝该运行的后续写操作。','用户直接打字回复视为回答。','一张卡只能回答一次。'],
+data:['`decision{id, message, options[{label, impact, recommended}], answer?}`，形状参照 MCP elicitation。'],
+hx:'一致。能原生挂起等待的 harness 以后可优化。',
+edge:['agent 提问后仍继续输出文字：保留文字，写操作照拒。','会话已被归档：卡只读。'],
+ac:['两版角色设计场景出现决定卡；未选前没有新节点产生。','选择后从该点继续，已完成步骤不重做。'],
+no:'第一版不做多题表单。',dep:'D1-4、B2-4'});
+f('B1-2','越权操作授权请求','M2','P1','todo',{
+goal:'超出声明范围的花钱或修改，先问。',
+now:'没有授权卡；agy 在设置层直接拒绝范围外工具。',ev:['agent/antigravity.py settings()'],
+ui:['卡内列出：要做什么、超出哪一项；按钮「允许一次」「本次运行都允许」「拒绝」。'],
+rule:['只拦项目写操作和生成提交，由网关执行；不放宽 CLI 自身沙箱。','拒绝后返回明确错误，让 agent 改方案。','授权只在本次运行有效。'],
+data:['`decision{kind: approval, tool, preview}`'],hx:'网关侧实现，一致。',
+edge:['未声明范围的运行：按现有行为，不弹卡。'],
+ac:['超出声明的第 2 次视频提交被拦并出现授权卡。'],no:'不做项目级永久授权。',dep:'A1-2、B1-1'});
+f('B1-3','阶段确认点','M2','P1','todo',{
+goal:'科普短片这类分阶段流程在固定点停下等确认。',
+now:'由技能文字约定模式，界面无确认点。',ev:['packages/agent/skills/science-explainer/SKILL.md'],
+ui:['步骤行上标「确认点」；到达时显示本阶段产出和「通过」「要改」。'],
+rule:['确认点由技能阶段声明（C2-2）给出。','「要改」带入输入框并保持在当前阶段。','一次性模式跳过确认点但保留记录。'],
+data:['`plan.entries[].gate: true`'],hx:'一致。',
+edge:['用户改了画布后点通过：agent 继续前先读最新状态。'],
+ac:['阶段模式下未确认不进入下一阶段。'],no:'不做多人审批。',dep:'B1-1、C2-2'});
+f('B1-4','建议回复','M1','P2','full',{
+goal:'结束后给下一步的快捷入口。',
+now:'已实现：回复末尾标记块解析，至少 3 项时显示为按钮。',ev:['src/canvas/suggestedReplies.ts','src/canvas/AssistantReply.tsx'],
+ui:['原型样式：纵向排列，最多 4 条。'],
+rule:['有未回答的决定卡时隐藏建议回复。','交付说明已有后续动作时，两者不重复。'],data:['沿用现有标记格式。'],hx:'靠提示词约定，一致。',
+edge:['不足 3 项按正文显示（现有行为）。'],ac:['纵向排列；与决定卡不同时出现。'],no:'不改解析格式。',dep:'B1-1'});
+f('B1-5','运行中追加指令','M2','P2','partial',{
+goal:'不用等结束就能补充要求。',
+now:'服务端支持消息排队与取消排队。',ev:['apps/api/.../agent.py（queued、cancel_queued）'],
+ui:['运行中输入框可发送，消息标「排队中」，可撤回。'],
+rule:['排队消息在本轮结束后按序执行。','停止运行时询问排队消息是否保留。'],data:['现有队列。'],hx:'不做回合内注入。',
+edge:['本轮失败：队列暂停并提示。'],ac:['运行中发送的消息在结束后自动执行。'],no:'不做中途 steering。',dep:'B2-2'});
+
+grp('B2','停止与继续');
+f('B2-1','立即停止（当前回合）','M1','P0','partial',{
+goal:'马上让 agent 停下。',
+now:'有「停止回复」，结束 CLI 进程。',ev:['agent/process.py terminate()'],
+ui:['按钮文案改为「立即停止」，说明：已提交的生成任务不受影响。'],
+rule:['终止进程组；进行中步骤置未完成。','原型的「只停文字、工具继续」在打印模式进程上做不到，第一版不提供（Q5）。'],
+data:['`run.state: stopped`'],hx:'一致。',
+edge:['停止时有写命令执行中：等回执落账后再标停止。'],
+ac:['停止后 5 秒内无新事件；已建节点保留。'],no:'不自动撤销已做改动。',dep:'—'});
+f('B2-2','停止后续编排','M1','P0','todo',{
+goal:'让当前步骤做完，不再开新的。',
+now:'没有这个层级。',ev:[],
+ui:['运行卡头部按钮「停止后续编排」；点后变「将在本步后停止」。','停止后显示「继续编排」。'],
+rule:['网关闸门：置位后，新的写操作和生成提交返回「用户已要求停止」，读操作放行以便收尾。','正在执行的那次写操作照常完成。','90 秒内回合未结束则提示可立即停止。'],
+data:['`run.state: stopping → stopped`'],hx:'实现在网关，所有走网关的 harness 通用。',
+edge:['agent 忽略错误反复重试：第 3 次被拒后自动立即停止。'],
+ac:['第 2 步点击后，第 2 步完成，没有第 3 步的任何写操作。'],no:'不暂停已提交的远端任务。',dep:'D1-4'});
+f('B2-3','取消已提交的生成任务','M2','P1','partial',{
+goal:'把钱和显存省下来。',
+now:'生成历史可取消任务，区分请求与远端确认。',ev:['src/backend/creationClient.ts','src/canvas/GenerationHistoryPanel.tsx'],
+ui:['停止后若有进行中任务，卡内逐条列出并可「请求取消」。','状态：取消中 → 已取消（服务确认后）。'],
+rule:['逐个确认，不默认全部取消。','不支持取消的服务写明原因。'],data:['现有 job.cancel。'],hx:'一致。',
+edge:['取消请求时任务恰好完成：按完成处理。'],
+ac:['运行卡内能取消一个视频任务并看到确认状态。'],no:'不做批量强杀。',dep:'A2-5'});
+f('B2-4','继续运行','M1','P1','partial',{
+goal:'停下后从下一步接着做，不重复花钱。',
+now:'停止的回复记录继承任务清单；agy 支持按会话 ID 续接。',ev:['apps/api/.../agent.py（inheritedJobs）','agent/antigravity.py command()'],
+ui:['「继续编排」按钮；新一轮沿用同一张计划，已完成步骤保持对勾。'],
+rule:['带给 agent：计划、已完成步骤、已产出引用、进行中任务。','续接前网关解除停止闸门。','已提交过的生成不重复提交（沿用现有操作 ID 机制）。'],
+data:['`run.continuesFrom`'],hx:'能恢复会话的用原会话；不能的开新会话并附摘要。',
+edge:['原会话文件丢失：自动退回摘要方式并说明。'],
+ac:['继续后节点不重复创建。'],no:'不做任意步骤回退重跑。',dep:'B2-2、D2-1'});
+f('B2-5','刷新与重启后的恢复','M1','P1','partial',{
+goal:'页面刷新或应用重启后，看到真实结局。',
+now:'对话持久化，中断回复标记为 interrupted。',ev:['apps/api/.../agent.py'],
+ui:['中断的运行卡标「已中断」，列出已完成与未完成，提供「继续」。'],
+rule:['计划和产出随事件增量落盘，不只在结束时写。','应用启动时把无进程的 running 运行改为 interrupted。'],
+data:['见事件协议 · 持久化。'],hx:'一致。',edge:['落盘失败：界面提示记录可能不完整。'],
+ac:['第 3 步时杀掉后端，重启后前两步仍在且状态正确。'],no:'不自动续跑。',dep:'D1-2'});
+
+grp('B3','异常处理');
+f('B3-1','登录失效与未就绪','M1','P1','partial',{
+goal:'登录问题给出可照做的命令。',
+now:'agy 返回 `antigravity_login` 错误并提示终端运行 agy。',ev:['agent/antigravity.py','src/canvas/assistantReadiness.ts'],
+ui:['运行卡内错误区：原因、命令（可复制）、「重试」。'],
+rule:['重试不重复已完成的写操作。','不在应用内收集任何账号密码。'],data:['现有 error code。'],hx:'各 harness 各自文案。',
+edge:['运行中途过期：保留已完成步骤。'],ac:['注销后发送，出现命令和重试。'],no:'不做应用内登录。',dep:'B2-4'});
+f('B3-2','空回复与权限拒绝收尾','M1','P1','partial',{
+goal:'即使最终没有正文，已做的事也要交代。',
+now:'agy 空回复直接抛错。',ev:['agent/antigravity.py events()'],
+ui:['卡状态「失败」，列出已完成步骤和被拒操作。'],
+rule:['有写操作发生时，错误文案必须写明「以下改动已生效」。'],data:['网关账本。'],hx:'一致。',
+edge:['无任何操作的空回复：沿用现有错误。'],ac:['被拒后仍能看到之前创建的节点 chip。'],no:'不自动重试。',dep:'A2-1'});
+f('B3-3','断流与超时','M2','P2','partial',{
+goal:'长时间无响应时用户有判断依据。',
+now:'进程有超时与清理机制。',ev:['agent/native.py','agent/timing.py'],
+ui:['无事件超过 120 秒显示提示和「立即停止」。'],rule:['提示不等于失败；阈值内有后台任务时说明在等任务。'],data:['最后事件时间。'],hx:'流式能力弱的 harness 阈值放宽。',
+edge:['系统休眠唤醒后重新计时。'],ac:['模拟静默进程时出现提示。'],no:'不自动杀进程。',dep:'D2-1'});
+
+cat('C','交付与技能','做完之后，以及怎么复用');
+grp('C1','交付');
+f('C1-1','交付说明','M1','P0','todo',{
+goal:'用固定结构说明做了什么、该看哪里、还缺什么。',
+now:'只有自由文本总结。',ev:[],
+ui:['区块：做了什么 / 最值得看（时间点）/ 已检查 / 还需要。','时间点可点击在预览中跳转（有成片时）。'],
+rule:['默认由网关生成事实部分（产出、检查次数、用时）；总结取 agent 最终回复。','结构化上报 `run report` 会多一轮模型回复，第一版不要求。','「已检查」以网关记录的检查调用为准。','未解决的发现自动并入「还需要」。'],
+data:['`report{did, highlights[], checkAt[], missing[], actions[]}`'],hx:'一致。',
+edge:['停止或失败的运行：只列已完成与未完成。'],ac:['基准运行结束后有产出清单、检查次数和指标；总结来自最终回复。'],no:'不做导出为文档。',dep:'D1-4'});
+f('C1-2','运行指标','M1','P1','partial',{
+goal:'让用户对代价有数。',
+now:'有回合耗时和 token 用量（Trace）。',ev:['src/canvas/TraceTimingOverview.tsx','agent/timing.py'],
+ui:['一行：总用时、你操作次数、工具调用数、自检修正数、生成次数。'],
+rule:['全部由服务端从账本计算，agent 自报值丢弃。','取不到的指标整项隐藏，不显示 0。','原型的显存指标无数据来源，第一版不做。'],
+data:['账本聚合。'],hx:'token 只在 harness 提供时显示。',
+edge:['续接的运行累计显示。'],ac:['调用数与展开明细条数一致。'],no:'不做费用金额。',dep:'D1-2'});
+f('C1-3','后续动作按钮','M1','P2','todo',{
+goal:'交付后一键继续常见操作。',now:'没有结构化动作。',ev:[],
+ui:['最多 3 个按钮，如「打开动效编辑器」「改讲解稿」「补配音」。'],
+rule:['动作类型白名单：打开编辑器、定位节点、发送一条消息。','不允许任意 URL 或命令。'],data:['`report.actions[{type, ref?, text?}]`'],hx:'一致。',
+edge:['目标已删除：按钮置灰。'],ac:['三类动作均可用。'],no:'不做自定义动作。',dep:'C1-1'});
+f('C1-4','回复中的文件与节点链接','M1','P0','partial',{
+goal:'修掉截图中的 `[blocked]`。',
+now:'本地文件链接在回复里显示为 `[blocked]`（截图）；原因待复现确认。',ev:['src/canvas/AssistantReply.tsx（Streamdown linkSafety）'],
+ui:['工程内文件名链接到画布节点；点击定位。','无法对应的本地路径显示为纯文本文件名，不带 `[blocked]`。'],
+rule:['只解析到本工程已登记的素材；绝不开放任意本地路径访问。','外部链接沿用现有安全确认。'],
+data:['素材名到 id 的映射。'],hx:'一致。',edge:['重名素材：列出供选择。'],
+ac:['截图场景中两处文件名均可点击定位，无 `[blocked]`。'],no:'不做本地文件打开器。',dep:'—'});
+f('C1-5','改动记录','M2','P2','partial',{
+goal:'用户和助手的改动在同一条记录里。',
+now:'有 Trace 页，没有统一改动记录。',ev:['src/canvas/AssistantTracePage.tsx'],
+ui:['面板列出：谁、做了什么、时间；助手条目可跳到对应步骤。'],
+rule:['记录写操作，不记录读取。','助手继续前读取用户的新改动。'],data:['命令账本（需确认现有可查询范围）。'],hx:'一致。',
+edge:['撤销操作单独记一条。'],ac:['一次运行加一次手动改节点，两者都在列。'],no:'不做任意版本回滚。',dep:'D1-2'});
+
+grp('C2','工作流、技能与沉淀');
+f('C2-1','技能选择与调用呈现','M1','P1','partial',{
+goal:'看得到用了哪个技能。',
+now:'可选 1 个技能发送；调用中无专门呈现。',ev:['src/canvas/SkillPicker.tsx','agent/skill_snapshot.py'],
+ui:['运行卡标题旁显示技能 chip；点击看说明。','自动选用的技能同样显示。'],
+rule:['以实际读取技能文件的记录为准。','沿用单技能上限。'],data:['`run.skill{name, source}`'],hx:'读取记录需原生工具事件或网关读取；取不到时只显示用户所选。',
+edge:['技能不存在：发送前拦截。'],ac:['选 motion-director 运行时 chip 正确。'],no:'不做多技能编排。',dep:'A3-5'});
+f('C2-2','技能声明工作流阶段','M2','P1','todo',{
+goal:'同一技能每次给出稳定的步骤骨架。',
+now:'阶段只写在 SKILL.md 正文里。',ev:['packages/agent/skills/'],
+ui:['选中技能后，发送前可预览阶段和确认点。'],
+rule:['在 frontmatter 增加可选 `stages[{id, title, gate?}]`。','有声明时计划初始值来自声明，agent 可追加子项但不能静默删除。','旧技能无该字段照常工作。','不能破坏技能在其他 CLI 中的加载。'],
+data:['双语标题字段。'],hx:'一致。',
+edge:['格式错误：忽略该字段并记录告警。'],ac:['带 stages 的技能连续 3 次运行步骤骨架一致。'],no:'不做可视化流程编辑器。',dep:'A1-3'});
+f('C2-3','示例库：一句话运行','M3','P2','todo',{
+goal:'用现成句子体验完整流程。',now:'没有。',ev:[],
+ui:['空白画布入口，3 张卡：句子、所需素材、步骤预告。','按钮「让 Agent 跑一遍」「改一句再发」。'],
+rule:['示例素材放入前先说明。','缺所需模型时置灰写原因。'],data:['随应用打包的示例定义，双语。'],hx:'未就绪的 harness 引导配置。',
+edge:['画布非空：新建画布运行。'],ac:['三个示例在 agy 上可跑通。'],no:'不做示例市场。',dep:'C2-4'});
+f('C2-4','基准工作流：一句话出动效成片','M1','P0','partial',{
+goal:'作为 M1 验收场景端到端跑通。',
+now:'动效编辑器内可一句话编排、自检、渲染；空白画布完整链路未实现。',ev:['application/motion_director_agent.py','packages/agent/motion-skills/motion-director/'],
+ui:['6 步：写 Brief → 备素材 → 建节点连线 → 编排节拍 → 逐帧自检修正 → 渲染放回画布并接时间线。','过程全部走运行卡。'],
+rule:['不改动已有节点。','缺 logo 时生成占位并在交付说明点名。','已有素材优先复用。'],
+data:['技能提示中加入上报约定。'],hx:'M1 只验收 agy；M2 扩展。',
+edge:['无可用图片模型：跳过占位图并说明。','渲染失败：保留合成，提供重试。'],
+ac:['空白画布一句话得到画布上的视频节点并接入时间线。','满足总览页 Key Results。'],no:'配音音效版讲解动画放 M3。',dep:'A1、A2、D1-4、D2-3'});
+f('C2-5','流程沉淀为技能草稿','M3','P2','todo',{
+goal:'把跑通的流程变成可复用技能。',now:'没有。',ev:[],
+ui:['建议回复「将刚刚的流程沉淀成一个供你审核的 skill？」。','过程卡 6 步：回看记录、分离做法与内容、查重、写 SKILL.md、干跑校验、存草稿。'],
+rule:['只读运行记录和画布，不调用生成模型，不改节点。','本次专有内容替换为槽位。','草稿默认未启用。'],
+data:['运行记录是输入；草稿写入项目技能草稿目录。'],hx:'需能执行 CLI 的 harness。',
+edge:['记录不完整：说明无法沉淀的原因。','与现有技能高度重叠：建议修改现有技能。'],
+ac:['产出的草稿不含本次品牌名和角色名。'],no:'不自动发布到仓库。',dep:'C1-1、D1-2'});
+f('C2-6','技能审核卡','M3','P2','todo',{
+goal:'人看过才生效。',now:'没有。',ev:[],
+ui:['槽位、文件、依赖、来源、预览、建议重点看的 3 条。','操作：查看全文、改一改、通过并启用、放弃。'],
+rule:['只有用户点击能启用；agent 无启用命令。','编辑后以用户版本为准。'],data:['草稿状态 draft / enabled / discarded。'],hx:'一致。',
+edge:['名称冲突：要求改名。'],ac:['未通过的草稿不出现在技能选择器。'],no:'不做多人评审。',dep:'C2-5'});
+f('C2-7','启用与版本','M3','P3','todo',{
+goal:'启用后各 harness 读同一份，可回退。',now:'技能分内置、工作区、项目三个来源。',ev:['agent/skills.py'],
+ui:['技能列表显示版本和来源，可停用。'],rule:['启用即写入项目技能目录；改动生成新版本。'],data:['沿用现有目录结构。'],hx:'一致。',
+edge:['手动改过文件：以文件为准。'],ac:['启用后换 harness 能选到并使用。'],no:'不做云同步。',dep:'C2-6'});
+
+</script>
+<script>
+cat('D','Harness 底座','让上面的体验与具体 CLI 解耦');
+grp('D1','事件、账本与上报');
+f('D1-1','统一运行事件协议','M1','P0','partial',{
+goal:'一套事件承载所有 harness 的过程信息。',
+now:'已有 start、thinking、plan、tool、delta、replace、sources、end。',ev:['src/backend/chat.ts ChatEvent'],
+ui:['无直接界面。'],rule:['只增字段和类型，客户端忽略未知类型。','事件带单调序号，重放幂等。','状态类字段由服务端裁定。'],
+data:['见「事件协议」页。'],hx:'适配器只产出协议内事件。',edge:['超过大小上限：截断并标记。'],
+ac:['旧会话和旧客户端不报错；新事件有类型定义和测试。'],no:'不改传输方式。',dep:'agent 模块评审'});
+f('D1-2','运行记录持久化与重放','M1','P0','partial',{
+goal:'过程可回看，中断可恢复。',now:'消息持久化 plan 和 tools。',ev:['apps/api/.../agent.py'],
+ui:['历史会话打开后运行卡与结束时一致。'],rule:['增量落盘。','单次运行记录不超过 256 KB，超出时先丢调用结果正文。'],
+data:['新增 run、outputs、decisions、report。'],hx:'一致。',edge:['磁盘写失败不阻断运行，但标记记录不完整。'],
+ac:['重开应用后历史运行卡内容无缺失。'],no:'不做跨项目运行检索。',dep:'D1-1'});
+f('D1-3','旧会话兼容','M1','P1','todo',{
+goal:'升级后历史对话照常可读。',now:'旧消息只有 text、tools、plan。',ev:['src/backend/chat.ts normalizeConversation()'],
+ui:['旧回复按单层明细渲染（A3-1），不伪造运行卡字段。'],rule:['缺字段即不显示对应区块。','不做数据迁移写回。'],
+data:['读取时兼容。'],hx:'一致。',edge:['损坏记录：降级为纯文本。'],ac:['用现有会话样本打开无异常。'],no:'不回填历史产出引用。',dep:'D1-1'});
+f('D1-4','计划上报命令 opendirector run','M1','P0','todo',{
+goal:'任何能执行 CLI 的 agent 用同一方式报告计划、产出、提问和交付。',
+now:'没有这类命令。',ev:['scripts/opendirector.py','agent/cli_transport.py'],
+ui:['无直接界面。'],
+rule:['`run plan --json`：标题与步骤，内联传参，每轮声明一次；重复调用视为修订。','业务命令附带 `--step <id>`：归属该步并置为进行中。','步骤完成由网关推导，不要求 agent 调用 `run step`。','`run ask` 只在需要用户选择时用。','不把 run 系列无条件列入 `capabilities`：M0 中仅列出就导致 5 次里 3 次自发调用。','这些命令不改工程内容、不增版本号、不要求操作 ID。'],
+data:['随 `--help` 与 command_schema 可发现。'],
+hx:'JiuwenSwarm 走工具调用而非 CLI，需提供同名工具。agy 还要让放行规则覆盖（现已放行 `command(opendirector)`）。',
+edge:['agent 不调用：退回 native / derived，功能不受阻。','非助手回合调用（外部终端）：忽略并提示。'],
+ac:['agy 基准运行 10 次中至少 9 次声明计划。','相对不上报，耗时增加不超过 25 秒。','未声明时界面正常降级。'],no:'不把上报作为执行前置条件。',dep:'Q1'});
+f('D1-5','计划来源仲裁','M2','P1','todo',{
+goal:'两个来源同时出现时不打架。',now:'只有单一来源。',ev:[],
+ui:['同一时刻只显示一份计划。'],rule:['优先级 declared > native > derived。','高优先级出现后锁定本轮来源。','被忽略的来源只记入 Trace。'],
+data:['`plan.source`'],hx:'DeepSeek 可能同时具备两种。',edge:['declared 只报了一次且之后不更新：状态由网关归属推进。'],
+ac:['双来源夹具下只出现一份计划。'],no:'不合并两份计划。',dep:'D1-4'});
+f('D1-6','Trace 对齐','M2','P2','partial',{
+goal:'运行卡是摘要，Trace 是全量，两者可互跳。',now:'各 runtime 有 Trace 解析。',ev:['src/canvas/antigravityTrace.ts','src/canvas/AssistantTracePage.tsx'],
+ui:['调用行「在 Trace 中查看」；Trace 轮次可回到对话。'],rule:['用调用 id 对应。'],data:['`tool.id`'],hx:'无原生轨迹的只对应桥事件。',
+edge:['id 对不上：跳到该轮开头。'],ac:['任一调用行能定位到 Trace 同一调用。'],no:'不重做 Trace 页。',dep:'A3-2'});
+
+grp('D2','适配器与能力');
+f('D2-1','Harness 能力声明','M2','P0','todo',{
+goal:'界面和服务按能力分支，不按名字写判断。',now:'分支按 runtime 名称散落。',ev:['agent/runtime.py RuntimeSpec','agent/native.py'],
+ui:['选择器里可查看当前 harness 缺哪些过程能力。'],
+rule:['字段：nativeTools、nativePlan、thinking、streaming、resume、interrupt、declaredPlan。','默认 unknown，按保守降级处理。','声明由测试台校验（D2-11）。'],
+data:['并入现有 runtime catalog。'],hx:'见适配矩阵。',edge:['CLI 版本差异：以实测事件为准，缺事件即降级。'],
+ac:['新增 harness 只需声明和映射函数，界面零改动。'],no:'不照搬完整插件系统。',dep:'#488 重构节奏'});
+f('D2-2','适配器映射接口','M2','P1','partial',{
+goal:'每个适配器同一签名：原生记录进，统一事件出。',now:'四套函数签名相近但不完全一致。',ev:['agent/native.py（按 runtime 分派）'],
+ui:['无。'],rule:['`events(raw, state) -> list[event]` 纯函数。','未知原生记录忽略并计数。','不在适配器里做业务判断。'],
+data:['每个适配器配录制样本测试。'],hx:'在现有结构上收敛，不另起框架。',edge:['畸形记录不得中断整轮。'],
+ac:['所有适配器通过同一组契约测试。'],no:'不做 Executor 类层级重构。',dep:'D1-1'});
+f('D2-3','agy 适配器：stream-json 全量映射','M1','P0','partial',{
+goal:'把 agy 给出的过程信息都接进来。',
+now:'只取 `agent_response` 的 `text_delta` 和最终 `result`。',ev:['agent/antigravity.py events()','tests/test_antigravity_runtime.py'],
+ui:['体现在 A3-4、A3-5。'],
+rule:['`step_type: tool` → tool 事件，以会话 id + step_index 为 id。','`ACTIVE` → running，`ERROR` → failed；`DONE` 的 run_command 要解析输出开头的退出码，非 0 记为 failed。','`opendirector` 命令与桥事件去重。','`denied_actions` 逐条成为已拒绝记录。','正文增量与 replace 逻辑保持现状。'],
+data:['`tool_info{name, parameters, output, error}`（M0 已用真实输出核实）；写文件步骤无 output。'],hx:'仅 agy。',
+edge:['只有 DONE 没有 ACTIVE：直接完成态。','输出超长：截断。'],
+ac:['录制样本测试覆盖工具、拒绝、空回复。','现有 antigravity 测试全部通过。'],no:'不用内部 RPC 和 TUI 注入。',dep:'Q2'});
+f('D2-4','agy 提示词契约','M1','P0','partial',{
+goal:'让 agy 声明计划，同时不打乱它打包发命令的节奏。',
+now:'APPENDIX 约束了命令用法和沙箱。',ev:['agent/antigravity.py APPENDIX'],
+ui:['无。'],
+rule:['采用 M0 的精简约定：计划与首批命令同一轮发出；命令带 `--step`；不汇报完成和交付。','单步问答不声明。','不要要求逐步汇报：实测耗时增加到两倍以上。'],
+data:['遵从率记录在测试台。'],hx:'同一契约文本复用到其他 harness，仅沙箱部分各异。',
+edge:['模型不遵从：降级，不重试打扰用户。'],
+ac:['精简约定 M0 实测 5/5 遵从、首个计划中位 20.8 秒；接入真实 CLI 后复测。','纯问答不产生计划。'],no:'不做强制拦截未报计划的写操作。',dep:'D1-4'});
+f('D2-5','agy ACP 路径评估','M0','P1','todo',{
+goal:'判断 ACP 是否比 stream-json 给得更多。',now:'M0 已完成握手和一次任务：有原生计划 `update_steps`、逐条权限请求、思考片段；无 `--settings`。',ev:['agy acp --help'],
+ui:['无。'],rule:['M1 不切换传输。','后续评估要补测：耗时、能否复现现有沙箱范围、会话恢复。'],
+data:['录制样本。'],hx:'仅 agy。',edge:['权限模型无法限制到现有范围：直接放弃。'],
+ac:['产出对照表和建议。'],no:'M1 不切换传输。',dep:'—'});
+f('D2-6','DeepSeek 适配','M2','P1','partial',{
+goal:'让已有的 plan / tool / thinking 接上新界面。',now:'三类事件都已映射。',ev:['agent/deepseek.py events()'],
+ui:['走运行卡。'],rule:['计划条目补 id。','工具 title 进业务文案表。'],data:['ACP session/update。'],hx:'作为 native 来源的参照实现。',
+edge:['计划整体替换语义见 A1-7。'],ac:['现有测试通过且运行卡正确。'],no:'不改 ACP 接入。',dep:'D2-2'});
+f('D2-7','Claude Code 适配','M2','P1','partial',{
+goal:'补齐过程事件。',now:'仅映射正文和登录错误。',ev:['agent/native.py text_events()'],
+ui:['走运行卡。'],rule:['核对 stream-json 的工具调用、思考与任务清单记录，有则映射。','与桥事件去重。'],data:['以实测样本为准。'],hx:'原生能力待测。',
+edge:['版本不提供：用 declared。'],ac:['过 D2-11。'],no:'不换用 SDK。',dep:'D2-2'});
+f('D2-8','Codex 适配','M2','P1','partial',{
+goal:'补齐过程事件。',now:'映射正文和搜索来源。',ev:['agent/native.py text_events()'],
+ui:['走运行卡。'],rule:['核对 item 类记录中的命令执行、计划和推理条目，有则映射。','重连类 error 保持现有忽略。'],data:['实测样本。'],hx:'原生能力待测。',
+edge:['同上。'],ac:['过 D2-11。'],no:'不换用 app-server。',dep:'D2-2'});
+f('D2-9','OpenCode 与内置默认适配','M2','P1','partial',{
+goal:'默认用户也能看到过程。',now:'事件白名单含 tool_use、reasoning 等，但只输出正文。',ev:['agent/native.py'],
+ui:['走运行卡。'],rule:['tool_use、reasoning 映射为统一事件。','内置模型能力弱时允许只走 derived。'],data:['现有 JSON 事件。'],hx:'default 与 opencode 共用。',
+edge:['小模型不遵从上报：降级。'],ac:['过 D2-11。'],no:'不更换内置引擎。',dep:'D2-2'});
+f('D2-10','Pi 与 JiuwenSwarm 适配','M2','P2','partial',{
+goal:'覆盖其余已装载 harness。',now:'Pi 只回正文；JiuwenSwarm 回正文和工具。',ev:['agent/pi.py','agent/jiuwenswarm.py'],
+ui:['走运行卡。'],rule:['JiuwenSwarm 以工具形式提供 run 系列能力。','Pi 按实测事件映射。'],data:['实测样本。'],hx:'各自声明能力。',
+edge:['压缩失败等现有错误处理保持。'],ac:['过 D2-11。'],no:'不新增 harness。',dep:'D2-2、D1-4'});
+f('D2-11','Harness 一致性测试台','M2','P1','partial',{
+goal:'声明的能力要能验证，防止 CLI 升级后悄悄退化。',now:'有本地 agent CLI 性能台（未入库）。',ev:[],
+ui:['输出一张通过矩阵。'],rule:['固定场景：问答、多步写入、失败调用、停止后续、决定卡、继续。','离线用录制样本进 CI；实机探针手动跑，不在 CI 里用账号。'],
+data:['记录 CLI 版本。'],hx:'全部。',edge:['账号限额：标记未测而非失败。'],
+ac:['每个 harness 有结果；声明与实测不符时报出。'],no:'不做模型质量评测。',dep:'D2-1'});
+
+grp('D3','质量要求');
+f('D3-1','双语与文案','M1','P1','partial',{
+goal:'新界面中英文完整。',now:'assistant 与 trace 文案分语言文件。',ev:['src/i18n/messages/','scripts/check-i18n.mjs'],
+ui:['运行卡固定文案全部走 i18n。'],rule:['不在组件里写死中文。','agent 生成内容保持用户语言，不翻译。','后端错误给 code，客户端出文案（现有 antigravity 部分中文写死在后端，新增内容不沿用）。'],
+data:['新增键成对。'],hx:'一致。',edge:['长英文换行不挤压状态。'],ac:['`check:i18n` 通过；两种语言各截图一套。'],no:'不增加语言。',dep:'—'});
+f('D3-2','窄面板与无障碍','M1','P1','todo',{
+goal:'右侧窄栏和键盘用户可用。',now:'嵌套缩进导致窄面板下状态折行（截图）。',ev:['src/canvas/assistant-experience.css'],
+ui:['最小 320px 可读；状态用图标加文字，不只靠颜色。'],rule:['所有按钮可键盘到达；步骤状态有文本标签。','动画遵守减少动态效果设置。'],data:['无。'],hx:'一致。',
+edge:['超长节点名截断。'],ac:['320px、深浅色、键盘操作均通过。'],no:'不做面板重新布局。',dep:'A1-1'});
+f('D3-3','长运行性能','M2','P2','partial',{
+goal:'几百次调用不卡。',now:'工具组超过 50 条分页。',ev:['src/canvas/AssistantReply.tsx'],
+ui:['步骤内沿用分页。'],rule:['折叠内容不渲染。','高频事件合帧更新。'],data:['无。'],hx:'一致。',
+edge:['超大结果只存截断版。'],ac:['200 次调用的夹具滚动流畅，输入无可感延迟（阈值实测后定）。'],no:'不做虚拟列表重构。',dep:'A3-1'});
+f('D3-4','隐私与脱敏','M1','P0','partial',{
+goal:'过程展示不能比现在多泄露东西。',now:'结果截断；未见针对界面展示的统一脱敏（未全量核查）。',ev:['agent/cli_transport.py'],
+ui:['路径显示为工程相对路径或文件名。'],
+rule:['不展示环境变量、密钥、令牌。','原生工具参数按白名单字段展示。','agent 写入的 note / report 按纯文本渲染，不执行链接和 HTML。','导出轨迹前提示可能含工程内容。'],
+data:['脱敏在服务端完成后再下发和落盘。'],hx:'新增原生事件时逐一过白名单。',
+edge:['无法识别的字段：不显示。'],ac:['含密钥样式字符串的夹具在界面和持久化文件中均不可见。'],no:'不做内容审查。',dep:'D2-3'});
+f('D3-5','本地验收度量','M1','P2','todo',{
+goal:'Key Results 可测。',now:'有回合计时。',ev:['agent/timing.py'],
+ui:['无用户界面。'],rule:['记录：首个计划耗时、计划来源、状态不一致次数、上报调用耗时。','只存本地，不上报任何服务器。'],
+data:['写入现有轨迹。'],hx:'一致。',edge:['无计划记为 derived。'],ac:['10 次基准运行可直接汇总三个指标。'],no:'不做遥测。',dep:'D1-2'});
+
+</script>
+<script>const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function inline(s){
+  const codes=[]; s = s.replace(/`([^`]+)`/g,(_,c)=>{codes.push(c);return "\u0000"+(codes.length-1)+"\u0000";});
+  s = esc(s).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2">$1</a>');
+  return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>"<code>"+esc(codes[i])+"</code>");
+}
+function md(src){
+  const L = src.split("\n"); let out = "", i = 0;
+  while(i < L.length){
+    const l = L[i];
+    if(!l.trim()){i++;continue}
+    let m;
+    if((m = l.match(/^(#{1,3}) (.*)/))){out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; i++; continue}
+    if(l.startsWith("|")){
+      const rows=[]; while(i<L.length && L[i].startsWith("|")) rows.push(L[i++]);
+      const cells = r => r.replace(/^\||\|$/g,"").split("|").map(x=>x.trim());
+      out += "<table><thead><tr>"+cells(rows[0]).map(c=>"<th>"+inline(c)+"</th>").join("")+"</tr></thead><tbody>";
+      rows.slice(2).forEach(r=> out += "<tr>"+cells(r).map(c=>"<td>"+inline(c)+"</td>").join("")+"</tr>");
+      out += "</tbody></table>"; continue;
+    }
+    if(/^\s*([-*]|\d+\.) /.test(l)){
+      const items=[]; while(i<L.length && /^\s*([-*]|\d+\.) /.test(L[i])){const r=L[i++];items.push({ind:r.match(/^\s*/)[0].length,ord:/^\s*\d+\./.test(r),txt:r.replace(/^\s*([-*]|\d+\.) /,"")})}
+      const build=(arr,start,ind)=>{let h="",j=start,tag=arr[start].ord?"ol":"ul";h+=`<${tag}>`;
+        while(j<arr.length && arr[j].ind>=ind){
+          if(arr[j].ind>ind){const r=build(arr,j,arr[j].ind);h=h.replace(/<\/li>$/,"")+r.h+"</li>";j=r.j;continue}
+          h+="<li>"+inline(arr[j].txt)+"</li>";j++;}
+        return {h:h+`</${tag}>`,j};};
+      out += build(items,0,items[0].ind).h; continue;
+    }
+    const para=[]; while(i<L.length && L[i].trim() && !/^(#|\||\s*([-*]|\d+\.) )/.test(L[i])) para.push(L[i++]);
+    out += "<p>"+inline(para.join(" "))+"</p>";
+  }
+  return out;
+}
+
+const S={full:"已具备",partial:"部分具备",todo:"未实现"};
+const C={full:"var(--done)",partial:"var(--partial)",todo:"var(--todo)"};
+const ids=TREE.flatMap(c=>c.groups.flatMap(g=>g.items));
+let filter="all",query="";
+const badge=st=>`<span class="badge ${st}"><span class="dot ${st}"></span>${S[st]}</span>`;
+const visible=id=>{const f=F[id];return (filter==="all"||f.m===filter||f.st===filter)&&(!query||JSON.stringify(f).toLowerCase().includes(query))};
+const cnt=k=>ids.filter(i=>k==="all"||F[i].m===k||F[i].st===k).length;
+function renderFilters(){document.getElementById("filters").innerHTML=["all","M0","M1","M2","M3","full","partial","todo"].map(k=>`<button class="${filter===k?"on":""}" data-k="${k}">${k==="all"?"全部":S[k]||k} ${cnt(k)}</button>`).join("")}
+function renderTree(){
+  const cur=location.hash.slice(1);
+  let h=`<details class="cat" open><summary>总体设计</summary>${PAGES.map(([k,n])=>`<a class="leaf ${cur===k||(!cur&&k==="overview")?"active":""}" href="#${k}"><span class="t">${n}</span></a>`).join("")}<a class="leaf ${cur==="tree"?"active":""}" href="#tree"><span class="t">功能树总表</span></a></details>`;
+  TREE.forEach(c=>{const gs=c.groups.map(g=>{const its=g.items.filter(visible);return its.length?`<details class="grp" open><summary>${g.id} ${g.name}</summary>${its.map(i=>`<a class="leaf ${i===cur?"active":""}" href="#${i}"><span class="dot ${F[i].st}"></span><span class="t">${inline(F[i].n)}</span><span class="chip">${F[i].m}</span></a>`).join("")}</details>`:""}).join("");if(gs)h+=`<details class="cat" open><summary>${c.id} · ${c.name}</summary>${gs}</details>`});
+  document.getElementById("tree").innerHTML=h;
+}
+function tree(){
+  let h=`<h1>功能树总表</h1><p>${TREE.length} 大类 · ${TREE.reduce((a,c)=>a+c.groups.length,0)} 模块群 · ${ids.length} 个功能点。已具备 ${cnt("full")}，部分具备 ${cnt("partial")}，未实现 ${cnt("todo")}。M1 共 ${cnt("M1")} 项。</p>`;
+  TREE.forEach(c=>{h+=`<section class="catcard"><div class="cathead"><h2>${c.id} · ${c.name}</h2><small>${c.desc}</small></div>`;c.groups.forEach(g=>{h+=`<div class="grprow"><div class="grpname">${g.id} ${g.name}</div><div class="items">${g.items.map(i=>`<a class="item" href="#${i}"><span><span class="id">${i}</span>${inline(F[i].n)}</span><span style="white-space:nowrap;font-size:12px;color:var(--muted)">${F[i].m} · ${F[i].p} ${badge(F[i].st)}</span></a>`).join("")}</div></div>`});h+="</section>"});
+  return h;
+}
+const list=a=>"<ul>"+a.map(x=>"<li>"+inline(x)+"</li>").join("")+"</ul>";
+function feature(id){
+  const f=F[id],k=ids.indexOf(id),prev=ids[k-1],next=ids[k+1];
+  const c=TREE.find(c=>c.groups.some(g=>g.items.includes(id))),g=c.groups.find(g=>g.items.includes(id));
+  const sec=(t,b)=>`<h2>${t}</h2>${b}`;
+  return `<div class="crumb"><a href="#tree">功能树</a> › ${c.name} › ${g.name} › ${id}</div><article class="md"><h1>${inline(f.n)}</h1>
+  <div class="meta"><span>里程碑 ${f.m}</span><span>优先级 ${f.p}</span>${badge(f.st)}<span>依赖：${inline(f.dep)}</span></div>
+  ${sec("目标",`<p>${inline(f.goal)}</p>`)}
+  ${sec("现状（代码核查）",`<p>${inline(f.now)}</p>${f.ev.length?"<p>依据："+f.ev.map(x=>"<code>"+esc(x)+"</code>").join(" ")+"</p>":""}`)}
+  ${sec("用户可见交互",list(f.ui))}${sec("行为规则",list(f.rule))}${sec("数据与事件",list(f.data))}
+  ${sec("Harness 适配与降级",`<p>${inline(f.hx)}</p>`)}${sec("边界与异常",list(f.edge))}${sec("验收标准",list(f.ac))}${sec("本期不做",`<p>${inline(f.no)}</p>`)}</article>
+  <div class="pager">${prev?`<a href="#${prev}"><small>← 上一篇</small>${prev} ${inline(F[prev].n)}</a>`:"<span></span>"}${next?`<a href="#${next}" style="text-align:right"><small>下一篇 →</small>${next} ${inline(F[next].n)}</a>`:""}</div>`;
+}
+function route(){
+  const id=location.hash.slice(1)||"overview",p=PAGES.find(x=>x[0]===id);
+  document.getElementById("page").innerHTML=p?`<article class="md">${md(p[2])}</article>`:id==="tree"?tree():F[id]?feature(id):'<div class="empty">未找到。<a href="#">返回</a></div>';
+  document.getElementById("main").scrollTop=0;document.body.classList.remove("nav");renderTree();
+}
+document.getElementById("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;filter=b.dataset.k;renderFilters();renderTree()});
+document.getElementById("q").addEventListener("input",e=>{query=e.target.value.trim().toLowerCase();renderTree()});
+window.addEventListener("hashchange",route);renderFilters();route();
+</script></body></html>

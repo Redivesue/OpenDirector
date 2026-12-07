@@ -32,3 +32,12 @@ Personal design prototypes for discussing OpenDirector RFCs. Not shipped feature
 - 状态四档：完整可用 / 代码有·无入口 / 部分落地 / 未实现。核查基于 2026-12-07 的仓库代码静态阅读，未逐项实机运行。
 - Four statuses: fully usable / implemented but no UI entry / partially landed / not implemented. The audit is a static code reading as of 2026-12-07; features were not run end to end.
 - 单文件 HTML，内容仅中文。Single-file HTML; content is in Chinese only.
+
+## Agent PRD Wiki 第一版 / Agent PRD wiki v1
+
+- [在线访问 / Live wiki](https://redivesue.github.io/OpenDirector/agent-prd-1/)
+- 只讲 agent 能力：过程呈现、反馈与控制、交付与技能、harness 底座，共 67 个功能点。先以 Antigravity CLI 落地。草稿，征求意见中。
+- Agent capabilities only: progress display, feedback and control, delivery and skills, harness foundation; 67 feature points, Antigravity CLI first. Draft for comment.
+- 现状依据 2026-12-08 的仓库代码静态阅读；另有小样本 agy 探针（假 `opendirector` 命令，未连真实工程）。提议的命令与事件名尚未评审。
+- Current state comes from a static code reading as of 2026-12-08 plus a small agy probe using a stub `opendirector` command. Proposed commands and event names are not yet reviewed.
+- 单文件 HTML，内容仅中文。Single-file HTML; content is in Chinese only.
