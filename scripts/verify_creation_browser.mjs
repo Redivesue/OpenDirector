@@ -1,7 +1,7 @@
 /** Real UI/API loop using tests/browser/creation_server.py. No paid models.
  * Set PLAYWRIGHT_MODULE and CHROMIUM_PATH when using an existing installation.
  */
-import { addCanvasNode } from "../tests/browser/canvas_creation.mjs";
+import { addCanvasNode, collapseCanvasAssistant } from "../tests/browser/canvas_creation.mjs";
 import assert from "node:assert/strict";
 import { launchBrowser } from "../tests/browser/engine.mjs";
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
@@ -65,6 +65,8 @@ try {
     const calls = (await call("/api/creation-test-health")).calls.length;
     await page.goto(`${base}/ai-tool/ai-canvas/${projectId}?creation=unified`);
     await page.getByText("Saved on this device", { exact: true }).waitFor();
+    if (await page.getByRole("button", { name: "Collapse AI chat", exact: true }).isVisible())
+      await collapseCanvasAssistant(page);
     assert.equal(
       await page.locator(".react-flow__node").count(),
       before.canvasItems.filter((item) => item.visible).length,
@@ -87,6 +89,8 @@ try {
   } else {
     await page.goto(`${base}/ai-tool/ai-canvas/${projectId}?creation=unified`);
     await page.getByText("Saved on this device", { exact: true }).waitFor();
+    if (await page.getByRole("button", { name: "Collapse AI chat", exact: true }).isVisible())
+      await collapseCanvasAssistant(page);
     await addCanvasNode(page, "Text");
     let snapshot = await until(
       (value) => value.canvasItems.length === 1,
@@ -331,6 +335,8 @@ try {
     await page.getByRole("button", { name: "Close sidebar", exact: true }).click();
     await page.reload();
     await page.getByText("Saved on this device", { exact: true }).waitFor();
+    if (await page.getByRole("button", { name: "Collapse AI chat", exact: true }).isVisible())
+      await collapseCanvasAssistant(page);
     assert.equal(await page.locator(".react-flow__node").count(), 7);
     snapshot = await state();
     assert.equal(snapshot.jobs[0].id, jobId);

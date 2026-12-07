@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rename, cp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { addCanvasNode } from "./canvas_creation.mjs";
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE ?? "playwright-core"
 );
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
-const out = process.env.DIRECTOR_ENTRY_ARTIFACTS ?? "/tmp/director-entry";
-await mkdir(out, { recursive: true });
+const out = await mkdtemp(join(tmpdir(), "director-entry-"));
+console.log(JSON.stringify({ artifactsDirectory: out }));
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.CHROMIUM_PATH
@@ -428,4 +430,9 @@ try {
   console.log(JSON.stringify(results, null, 2));
 } finally {
   await browser.close();
+  if (process.env.DIRECTOR_ENTRY_ARTIFACTS) {
+    const destination = process.env.DIRECTOR_ENTRY_ARTIFACTS;
+    await mkdir(destination, { recursive: true });
+    await cp(out, join(destination, basename(out)), { recursive: true });
+  }
 }

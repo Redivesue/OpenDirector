@@ -6,7 +6,7 @@ New director entries open a full-screen static workspace, empty with a ground gr
 
 ## Reproduce
 
-Use the isolated API in `tests/browser/creation_server.py` and Vite as described in [Validation](validation.md). Set `CREATION_WEB_URL`, `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` when they differ from the browser harness defaults. The script records video, so Playwright's ffmpeg must be installed. `DIRECTOR_ENTRY_ARTIFACTS` selects the output directory (default `/tmp/director-entry`).
+Use the isolated API in `tests/browser/creation_server.py` and Vite as described in [Validation](validation.md). Set `CREATION_WEB_URL`, `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` when they differ from the browser harness defaults. The script records video, so Playwright's ffmpeg must be installed. Each run creates a private directory with `mkdtemp` under the system temporary directory and prints its path. To collect artifacts, set `DIRECTOR_ENTRY_ARTIFACTS` to an explicit export directory; after closing the browser, the run copies its artifacts into a uniquely named child there. Parallel runs keep separate output names.
 
 ```sh
 node tests/browser/director_entry.mjs
