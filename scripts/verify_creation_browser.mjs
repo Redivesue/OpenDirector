@@ -100,6 +100,15 @@ try {
     const source = page.locator(`.react-flow__node[data-id="${sourceId}"]`);
     await source.locator(".cw-text-display").dblclick();
     await source.getByRole("textbox").fill("Source version one");
+    const moveCard = async (node, x, y) => {
+      const handle = await node.locator(".cw-node-type").boundingBox();
+      assert.ok(handle);
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 12 });
+      await page.mouse.up();
+    };
+    await moveCard(source, 260, 190);
     await addCanvasNode(page, "Text");
     snapshot = await until(
       (value) => value.canvasItems.length === 2 && value.assets.length === 1,
@@ -107,30 +116,8 @@ try {
     );
     const sourceAsset = snapshot.assets[0],
       targetId = snapshot.canvasItems[1].id;
-    // Arrange through the public semantic API so both real drag targets are visible.
-    await page.evaluate(
-      async ({ projectId, sourceId, targetId }) => {
-        const { creationClient, objectVersion } =
-          await import("/src/backend/creationClient.ts");
-        const client = creationClient(projectId);
-        await client.refresh();
-        await client.command(
-          "canvas.move",
-          {
-            items: [
-              { itemId: sourceId, position: { x: 150, y: 150 } },
-              { itemId: targetId, position: { x: 700, y: 150 } },
-            ],
-          },
-          client.snapshot.canvasItems.map((item) =>
-            objectVersion("canvas_item", item),
-          ),
-        );
-      },
-      { projectId, sourceId, targetId },
-    );
-    await page.waitForTimeout(600);
     const target = page.locator(`.react-flow__node[data-id="${targetId}"]`);
+    await moveCard(target, 850, 190);
     const bounds = await source.boundingBox(),
       targetBounds = await target.boundingBox();
     assert.ok(bounds && targetBounds);
@@ -221,6 +208,7 @@ try {
       const { creationClient, objectVersion } =
         await import("/src/backend/creationClient.ts");
       const client = creationClient(projectId);
+      await client.refresh();
       const item = client.snapshot.canvasItems.find((item) => item.id === sourceId);
       await client.command("canvas.hide", { itemId: sourceId }, [
         objectVersion("canvas_item", item),
