@@ -251,12 +251,13 @@ function commandText(tool: ChatTool): string | null {
 export function toolKind(tool: ChatTool): ToolKind {
   const name = tool.name.trim();
   const command = commandText(tool)?.trim() ?? "";
-  if (/^opendirector(\s|$)/i.test(name) || /^opendirector(\s|$)/.test(command)) return "opendirector";
+  // A shell call is a terminal command even when it runs `opendirector …`; the bridge reports those itself.
+  if (TERMINAL_TOOLS.has(name.toLowerCase()) || command) return "terminal";
+  if (/^opendirector(\s|$)/i.test(name)) return "opendirector";
   const key = Object.hasOwn(TOOL_NAMES, name) ? TOOL_NAMES[name] : undefined;
   if (key && key.startsWith("assistant.tool.") && !TERMINAL_TOOLS.has(name) && !name.startsWith("web_")) {
     return "opendirector";
   }
   if (key?.startsWith("voiceLibrary.")) return "opendirector";
-  if (TERMINAL_TOOLS.has(name.toLowerCase()) || command) return "terminal";
   return "tool";
 }

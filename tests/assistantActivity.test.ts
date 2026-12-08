@@ -259,8 +259,9 @@ test("call icons are chosen by name and arguments, the same for every harness", 
   assert.equal(toolKind(call("cli:1", 0, "opendirector canvas text create")), "opendirector");
   assert.equal(toolKind(call("q", 0, "execute_command")), "opendirector");
   assert.equal(toolKind(call("v", 0, "voice_list")), "opendirector");
-  // agy: an opendirector command that failed before reaching the bridge is still OpenDirector.
-  assert.equal(toolKind(call("n", 0, "run_command", "failed", { CommandLine: "opendirector canvas show" })), "opendirector");
+  // A shell running `opendirector …` is still a terminal command; the bridge reports its own rows.
+  assert.equal(toolKind(call("n", 0, "run_command", "failed", { CommandLine: "opendirector canvas show" })), "terminal");
+  assert.equal(toolKind(call("s", 0, "bash", "complete", { command: "opendirector project show" })), "terminal");
   // Terminal commands: agy run_command, Default bash, a DeepSeek free-text title with a command argument.
   assert.equal(toolKind(call("r", 0, "run_command", "complete", { CommandLine: "ffprobe a.mp4" })), "terminal");
   assert.equal(toolKind(call("b", 0, "bash", "complete", { command: "ls" })), "terminal");

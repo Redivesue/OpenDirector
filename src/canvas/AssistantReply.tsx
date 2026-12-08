@@ -140,7 +140,8 @@ export const AssistantReply = memo(function AssistantReply({
   );
   // Text still streaming after the last call is the reply being written: shown once, as the body.
   const body = liveTail === null ? sections.reply : [{ type: "text" as const, id: "tail", text: liveTail }];
-  const runningCall = message.tools?.some((tool) => tool.status === "running") ?? false;
+  const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
+  const runningCall = runningTool !== undefined;
   return (
     <>
       {!!message.plan?.length && <details className="cw-chat-plan cw-chat-activity">
@@ -174,6 +175,8 @@ export const AssistantReply = memo(function AssistantReply({
       {streaming && (liveTail === null || runningCall) && (
         <div className="cw-chat-progress" role="status" aria-live="polite">
           <span className="cw-chat-waiting" aria-hidden="true"><i /><i /><i /></span>
+          {/* The call in progress shows its icon here; an OpenDirector call shows the animated logo. */}
+          {runningTool && <ToolIcon tool={runningTool} />}
           {activityProgress(message, thinking, t)}
         </div>
       )}
