@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { maskSecrets } from "../src/canvas/secretText.ts";
 
-// Every key below is fabricated.
 const masked = (text: string, secret: string) => {
   const shown = maskSecrets(text);
   assert.ok(!shown.includes(secret), `${secret} still visible in: ${shown}`);
@@ -35,6 +34,15 @@ test("a key named in the sentence is masked whatever its shape", () => {
   assert.equal(
     maskSecrets("AK: AKLTx7Qm2Pz9Lr4Vt8Wy1Bn6Ck3Dj5Fh SK: Tk9Qm2Pz7Lr4Vt8Wy1Bn6Ck3Dj5Fh0Gs"),
     "AK: AKLT…j5Fh SK: Tk9Q…h0Gs");
+  assert.equal(maskSecrets("the key is 3f2a9c1e-7b4d-4e8a-9c5b-1d2e3f4a5b6c"), "the key is 3f2a…5b6c");
+  assert.equal(maskSecrets("SK: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"), "SK: wJal…EKEY");
+  assert.equal(maskSecrets("https://api.test/v1?api_key=Qm2Pz7Lr4Vt8Wy1Bn6Ck3Dj5"), "https://api.test/v1?api_key=Qm2P…3Dj5");
+});
+
+test("a key glued to a URL is still masked", () => {
+  assert.equal(
+    maskSecrets("地址https://api.imagegen-demo.com/v1，sk-ODLEAK7f3a9c2e1b4d8f6a0c5e9b2d7f1a3c8e"),
+    "地址https://api.imagegen-demo.com/v1，sk-O…3c8e");
 });
 
 test("IDs, hashes, paths and ordinary words stay readable", () => {
@@ -48,7 +56,19 @@ test("IDs, hashes, paths and ordinary words stay readable", () => {
     "sk-abc 太短了，monkey: bananas",
     "Please summarize the storyboard for scene twelve.",
     "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+    "https://drive.google.com/file/d/1A2bC3dE4fG5hI6jK7lM8nO9pQrStUv/view",
+    "youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+    "https://cdn.test/a.png?sig=Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXyZ&v=2",
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2",
+    "the key issue is image-generation-pipeline-version",
+    "the key is image-generation-pipeline-version",
+    "key: /Users/me/Documents/OpenDirector/2024",
   ]) assert.equal(maskSecrets(text), text);
+});
+
+test("a megabyte of hyphenated text renders without overflowing the stack", () => {
+  const text = "ab-" + "a-".repeat(500_000);
+  assert.equal(maskSecrets(text), text);
 });
 
 test("a key cut short by the 48-character conversation title is still masked", () => {

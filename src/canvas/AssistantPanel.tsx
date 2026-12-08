@@ -596,7 +596,7 @@ export function AssistantPanel({
                   ),
                 )
               ) : (
-                message.text ||
+                (masked ? maskSecrets(message.text) : message.text) ||
                 (message.status === "streaming"
                   ? chat.thinkingNow
                     ? t("assistant.activity.thinking")
@@ -608,7 +608,6 @@ export function AssistantPanel({
               <button
                 type="button"
                 className="cw-assistant-secret-toggle"
-                aria-pressed={!masked}
                 aria-label={t(masked ? "models.service.showKey" : "models.service.hideKey")}
                 title={t(masked ? "models.service.showKey" : "models.service.hideKey")}
                 onClick={() => setRevealed((previous) => {
