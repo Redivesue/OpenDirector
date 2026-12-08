@@ -28,6 +28,7 @@ import { AgentPicker } from "./AgentPicker";
 import { ModelPicker } from "./AssistantPickers";
 import { SkillPicker } from "./SkillPicker";
 import { CanvasIcon } from "./CanvasIcon";
+import { maskSecrets } from "./secretText.ts";
 import {
   currentReferences,
   fingerprintMatches,
@@ -148,6 +149,7 @@ export function AssistantPanel({
   const assetListAnchor = useRef<HTMLSpanElement>(null);
   const [projectAssetsOpen, setProjectAssetsOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{assetId: string; anchor: DOMRect} | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -529,6 +531,8 @@ export function AssistantPanel({
               turn: previous.id,
               runtime: message.runtime === "default" ? "opencode" : message.runtime ?? "opencode",
             });
+          const hidesSecret = message.role === "user" && !!message.text && maskSecrets(message.text) !== message.text;
+          const masked = hidesSecret && !revealed.has(message.id);
           return (
           <article
             key={message.id}
@@ -566,7 +570,7 @@ export function AssistantPanel({
                   t,
                 ).map((part, index) =>
                   part.type === "text" ? (
-                    part.text
+                    masked ? maskSecrets(part.text) : part.text
                   ) : part.type === "skill" ? (
                     <span key={index} className="cw-chat-skill-token">/{part.name}</span>
                   ) : (
@@ -600,6 +604,22 @@ export function AssistantPanel({
                   : assistantFailureText(message, t) || t("assistant.reply.empty"))
               )}
             </div>
+            {hidesSecret && (
+              <button
+                type="button"
+                className="cw-assistant-secret-toggle"
+                aria-pressed={!masked}
+                aria-label={t(masked ? "models.service.showKey" : "models.service.hideKey")}
+                title={t(masked ? "models.service.showKey" : "models.service.hideKey")}
+                onClick={() => setRevealed((previous) => {
+                  const next = new Set(previous);
+                  if (!next.delete(message.id)) next.add(message.id);
+                  return next;
+                })}
+              >
+                <CanvasIcon name={masked ? "preview" : "previewOff"} size={15} />
+              </button>
+            )}
             {!collapsible && message.role === "assistant" && previous?.role === "user" &&
               results.get(previous.id)?.map((result) => (
                 <AssistantResultCard
