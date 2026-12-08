@@ -133,6 +133,7 @@ export const assistant = {
     one: "显示更早的 {count} 次调用",
     other: "显示更早的 {count} 次调用",
   },
+  "assistant.reply.modelRuntime": "{model} - {runtime}",
   "assistant.reply.segmentStart": "开始",
   "assistant.reply.replyingNow": "正在回复中",
   "assistant.reply.progressShort": "{done}/{total}",

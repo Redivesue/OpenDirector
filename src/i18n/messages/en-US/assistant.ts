@@ -134,6 +134,7 @@ export const assistant = {
     one: "Show {count} earlier call",
     other: "Show {count} earlier calls",
   },
+  "assistant.reply.modelRuntime": "{model} - {runtime}",
   "assistant.reply.segmentStart": "Start",
   "assistant.reply.replyingNow": "Replying",
   "assistant.reply.progressShort": "{done}/{total}",
