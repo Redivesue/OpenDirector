@@ -43,6 +43,8 @@ test("a key glued to a URL is still masked", () => {
   assert.equal(
     maskSecrets("地址https://api.imagegen-demo.com/v1，sk-ODLEAK7f3a9c2e1b4d8f6a0c5e9b2d7f1a3c8e"),
     "地址https://api.imagegen-demo.com/v1，sk-O…3c8e");
+  for (const url of ["https://api.x.com/v1,", "(https://api.x.com/v1)", "api.x.com/v1/", "https://api.x.com/v1;"])
+    assert.equal(maskSecrets(`${url}sk-ODLEAK7f3a9c2e1b4d8f6a0c5e9b2d7f1a3c8e`), `${url}sk-O…3c8e`);
 });
 
 test("IDs, hashes, paths and ordinary words stay readable", () => {
@@ -69,6 +71,13 @@ test("IDs, hashes, paths and ordinary words stay readable", () => {
 test("a megabyte of hyphenated text renders without overflowing the stack", () => {
   const text = "ab-" + "a-".repeat(500_000);
   assert.equal(maskSecrets(text), text);
+});
+
+test("long dotted runs are scanned in linear time", () => {
+  const start = performance.now();
+  for (const text of ["a.".repeat(50_000), "v1.2.3-rc.4".repeat(3_000), "abc.def-".repeat(125_000)])
+    assert.equal(maskSecrets(text), text);
+  assert.ok(performance.now() - start < 1_000);
 });
 
 test("a key cut short by the 48-character conversation title is still masked", () => {
