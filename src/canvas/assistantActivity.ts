@@ -143,3 +143,105 @@ export function replySections(
     reply: hasReply ? [tail] : [],
   };
 }
+
+export type SegmentState = "running" | "complete" | "failed" | "interrupted";
+
+/** One row of the execution history: the narration written before a run of calls, and those calls. */
+export interface ActivitySegment {
+  /** "start" for calls before any narration, else the narration part's id (stable while calls append). */
+  id: string;
+  /** Plain-text narration; empty for the start segment. */
+  title: string;
+  tools: ChatTool[];
+  state: SegmentState;
+}
+
+const CITATION_MARKERS = /[-][^-\s]*/g;
+
+/** Narration as a one-line plain title: citation markers removed, whitespace collapsed. */
+export function narrationTitle(text: string): string {
+  return text.replace(CITATION_MARKERS, "").replace(/\s+/g, " ").trim();
+}
+
+function segmentState(tools: readonly ChatTool[], streaming: boolean, live: boolean): SegmentState {
+  const running = tools.some((tool) => tool.status === "running");
+  // A call still marked running after the turn ended was cut off.
+  if (running && !streaming) return "interrupted";
+  if (running || live) return "running";
+  if (tools.some((tool) => tool.status === "failed")) return "failed";
+  if (tools.some((tool) => tool.status === "interrupted")) return "interrupted";
+  return "complete";
+}
+
+/**
+ * Execution history as narration segments, the same for every harness: it only reads text, calls and
+ * their text offsets. Calls before the first narration form the "start" segment. While streaming, text
+ * after the last call is the reply being written: it is returned as `liveTail`, not as a segment, and
+ * becomes a segment only when another call follows it.
+ */
+export function activitySegments(
+  message: Pick<ChatMessage, "text" | "tools" | "status">,
+): { segments: ActivitySegment[]; liveTail: string | null } {
+  const streaming = message.status === "streaming";
+  const activity = replySections(message).activity;
+  let liveTail: string | null = null;
+  const parts = [...activity];
+  if (streaming && parts.at(-1)?.type === "text") liveTail = (parts.pop() as { text: string }).text;
+  const draft: Array<Omit<ActivitySegment, "state">> = [];
+  for (const part of parts) {
+    if (part.type === "text") {
+      const title = narrationTitle(part.text);
+      // Blank narration does not open a segment; its calls join the previous one.
+      if (title) draft.push({ id: part.id, title, tools: [] });
+      continue;
+    }
+    if (!draft.length) draft.push({ id: "start", title: "", tools: [] });
+    draft.at(-1)!.tools.push(...part.tools);
+  }
+  const segments = draft.map((segment, index) => ({
+    ...segment,
+    // The last segment stays live while the model thinks after its calls and has not started replying.
+    state: segmentState(segment.tools, streaming, streaming && liveTail === null && index === draft.length - 1),
+  }));
+  return { segments, liveTail };
+}
+
+export function segmentProgress(tools: readonly ChatTool[]): { done: number; total: number; failed: number } {
+  return {
+    done: tools.filter((tool) => tool.status === "complete").length,
+    total: tools.length,
+    failed: tools.filter((tool) => tool.status === "failed").length,
+  };
+}
+
+export type ToolKind = "terminal" | "opendirector" | "tool";
+
+const TERMINAL_TOOLS = new Set(["bash", "run_command", "shell", "run_shell_command", "exec_command", "terminal"]);
+const COMMAND_FIELDS = ["command", "CommandLine", "cmd"] as const;
+
+function commandText(tool: ChatTool): string | null {
+  for (const field of COMMAND_FIELDS) {
+    const value = tool.arguments?.[field];
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value.join(" ");
+  }
+  return null;
+}
+
+/**
+ * Icon category of a call, by name and arguments rather than a per-harness list: OpenDirector's own
+ * tools and `opendirector …` commands (through the CLI bridge or typed into a shell), terminal commands,
+ * and everything else.
+ */
+export function toolKind(tool: ChatTool): ToolKind {
+  const name = tool.name.trim();
+  const command = commandText(tool)?.trim() ?? "";
+  if (/^opendirector(\s|$)/i.test(name) || /^opendirector(\s|$)/.test(command)) return "opendirector";
+  const key = Object.hasOwn(TOOL_NAMES, name) ? TOOL_NAMES[name] : undefined;
+  if (key && key.startsWith("assistant.tool.") && !TERMINAL_TOOLS.has(name) && !name.startsWith("web_")) {
+    return "opendirector";
+  }
+  if (key?.startsWith("voiceLibrary.")) return "opendirector";
+  if (TERMINAL_TOOLS.has(name.toLowerCase()) || command) return "terminal";
+  return "tool";
+}
