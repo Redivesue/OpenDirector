@@ -327,6 +327,7 @@ export const assistant = {
     one: "（{count} 项进行中）",
     other: "（{count} 项进行中）",
   },
+  "assistant.activity.afterCall": "已完成：{label}，正在想下一步…",
   "assistant.activity.thinking": "正在思考…",
   "assistant.activity.plan": "正在执行计划：{step}",
   "assistant.activity.replying": "思考中…",

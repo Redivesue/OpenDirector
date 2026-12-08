@@ -336,6 +336,7 @@ export const assistant = {
     one: " ({count} running)",
     other: " ({count} running)",
   },
+  "assistant.activity.afterCall": "Done: {label}, working out the next step…",
   "assistant.activity.thinking": "Thinking…",
   "assistant.activity.plan": "Running plan: {step}",
   "assistant.activity.replying": "Thinking…",

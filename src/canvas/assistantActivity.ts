@@ -123,11 +123,12 @@ export function activityProgress(
           t("assistant.activity.runningCount", { count: running.length })
       : t("assistant.activity.running", { label });
   }
-  if (thinking) return t("assistant.activity.thinking");
   const step = message.plan?.find((entry) => entry.status === "in_progress");
-  return step
-    ? t("assistant.activity.plan", { step: step.content })
-    : t("assistant.activity.replying");
+  if (step) return t("assistant.activity.plan", { step: step.content });
+  // Between calls the model is working out its next step: name the step it just finished.
+  const last = message.tools?.at(-1);
+  if (last) return t("assistant.activity.afterCall", { label: toolLabel(last, t) });
+  return t(thinking ? "assistant.activity.thinking" : "assistant.activity.replying");
 }
 
 /** Intermediate narration belongs to execution history; only the final tail is public reply. */
