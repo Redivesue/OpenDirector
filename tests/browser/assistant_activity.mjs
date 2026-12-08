@@ -85,24 +85,33 @@ try {
   await historySummary.click();
   await page.locator(".cw-chat-segments").waitFor({ state: "detached" });
 
-  // Calls before any narration (agy, Pi) open a start segment; text streaming after the last call is the
-  // body, printed once under "Replying", and becomes a segment title only when another call follows.
+  // Calls before any narration (agy, Pi) open a start segment. A short line streaming after the last call is
+  // narration: it is the running segment, never the body, and keeps its place when another call follows.
   const silent = [{ id: "a:1", name: "run_command", textOffset: 0, status: "complete", arguments: { CommandLine: "ls" } }];
   await render(message(silent, "Writing the summary"));
-  await peek.waitFor({ state: "detached" });
+  await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
+  assert.equal(await page.locator(".cw-chat-replying").count(), 0);
+  assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
   await historySummary.click();
-  assert.equal(await listed.locator(".cw-chat-segment-title").innerText(), "Start");
+  await listed.nth(1).waitFor();
+  assert.deepEqual(await listed.locator(".cw-chat-segment-title").allInnerTexts(), ["Start", "Writing the summary"]);
   await historySummary.click();
-  await page.locator(".cw-chat-replying").getByText("Replying", { exact: true }).waitFor();
-  assert.equal(await page.locator('[role="status"]').count(), 1);
-  assert.equal(await page.locator(".cw-chat-markdown").innerText(), "Writing the summary");
-  assert.equal(await history.innerText().then((text) => text.includes("Writing the summary")), false);
   const followed = [...silent, { id: "a:2", name: "opendirector canvas show", textOffset: Array.from("Writing the summary").length, status: "running" }];
   await render(message(followed, "Writing the summary"));
   await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
   assert.equal(await page.locator(".cw-chat-replying").count(), 0);
   assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
   assert.equal((await page.locator("#activity-test").innerText()).split("Writing the summary").length - 1, 1);
+
+  // A tail past one line is the reply: printed once under "Replying", not in the history.
+  const outline = "Here is the outline:\n\n1. Opening";
+  await render(message(silent, outline));
+  await page.locator(".cw-chat-replying").getByText("Replying", { exact: true }).waitFor();
+  assert.equal(await page.locator('[role="status"]').count(), 1);
+  assert.match(await page.locator(".cw-chat-markdown").innerText(), /^Here is the outline:/);
+  assert.equal(await history.innerText().then((text) => text.includes("Here is the outline")), false);
+  await render(message(followed, "Writing the summary"));
+  await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
 
   // Call icons: terminal command, OpenDirector operation (animated logo while running), other tool.
   await historySummary.click();
@@ -464,7 +473,7 @@ try {
   await page.locator('.cw-chat-message-actions').click();
   await modal.waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ passed: true, checks: ["single history fold", "running segment peek", "1000 collapsed calls", "lazy pagination", "stable disclosure state", "auto-collapse on finish", "muted failure with expandable details", "start segment and live tail once", "call icons", "live timer", "320px one-line rows and keyboard focus", "public messages", "plan and thinking", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links", "stored failure reason", "failure contrast on both sheets"] }));
+  console.log(JSON.stringify({ passed: true, checks: ["single history fold", "running segment peek", "1000 collapsed calls", "lazy pagination", "stable disclosure state", "auto-collapse on finish", "muted failure with expandable details", "start segment, live narration segment and reply tail once", "call icons", "live timer", "320px one-line rows and keyboard focus", "public messages", "plan and thinking", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links", "stored failure reason", "failure contrast on both sheets"] }));
 } finally {
   await page.evaluate(() => window.replyFixture?.unmount()).catch(() => {});
   await browser.close();

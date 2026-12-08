@@ -163,6 +163,13 @@ export function narrationTitle(text: string): string {
   return text.replace(CITATION_MARKERS, "").replace(/\s+/g, " ").trim();
 }
 
+const NARRATION_LIMIT = 160;
+
+function liveNarration(text: string): boolean {
+  const trimmed = text.trim();
+  return !trimmed.includes("\n") && Array.from(trimmed).length <= NARRATION_LIMIT;
+}
+
 function segmentState(tools: readonly ChatTool[], streaming: boolean, live: boolean): SegmentState {
   const running = tools.some((tool) => tool.status === "running");
   // A call still marked running after the turn ended was cut off.
@@ -188,6 +195,9 @@ export function activitySegments(
   const parts = [...activity];
   if (streaming && parts.at(-1)?.type === "text") liveTail = (parts.pop() as { text: string }).text;
   const draft: Array<Omit<ActivitySegment, "state">> = [];
+  // A short one-line tail after calls is most likely narration before the next call, so it shows as the
+  // running segment rather than as the reply. Once it grows past a line it is the reply; it never goes back.
+  const narrating = liveTail !== null && parts.length > 0 && liveNarration(liveTail);
   for (const part of parts) {
     if (part.type === "text") {
       const title = narrationTitle(part.text);
@@ -197,6 +207,11 @@ export function activitySegments(
     }
     if (!draft.length) draft.push({ id: "start", title: "", tools: [] });
     draft.at(-1)!.tools.push(...part.tools);
+  }
+  if (narrating) {
+    const title = narrationTitle(liveTail!);
+    if (title) draft.push({ id: "tail", title, tools: [] });
+    liveTail = null;
   }
   const segments = draft.map((segment, index) => ({
     ...segment,

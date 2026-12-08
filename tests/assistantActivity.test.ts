@@ -193,19 +193,34 @@ test("silent runs (agy, Pi): calls before any narration form the start segment",
   assert.equal(segments[0].state, "running");
 });
 
-test("text after the last call streams as the live tail, then becomes a segment when a call follows", () => {
+test("a short line after the last call is the running segment, and keeps its place when a call follows", () => {
   const a = "查一下素材。";
   const first = activitySegments(reply(a, [], "streaming"));
   assert.deepEqual(first, { segments: [], liveTail: null }); // no calls: plain reply, no history
   const before = [call("cli:1", 0, "opendirector query")];
   const streaming = activitySegments(reply(a, before, "streaming"));
-  assert.equal(streaming.liveTail, a);
-  assert.deepEqual(streaming.segments.map((s) => [s.id, s.state]), [["start", "complete"]]);
+  assert.equal(streaming.liveTail, null);
+  assert.deepEqual(streaming.segments.map((s) => [s.id, s.title, s.state]), [
+    ["start", "", "complete"], ["tail", a, "running"],
+  ]);
   const after = activitySegments(reply(a, [...before, call("cli:2", len(a), "opendirector canvas show", "running")], "streaming"));
   assert.equal(after.liveTail, null);
   assert.deepEqual(after.segments.map((s) => [s.id, s.title, s.state]), [
     ["start", "", "complete"], ["text-cli:2", a, "running"],
   ]);
+});
+
+test("a tail that grows past one line streams as the reply, and blank tails open no segment", () => {
+  const before = [call("cli:1", 0, "opendirector query")];
+  const reply2 = "大纲如下：\n\n1. 开场";
+  const long = activitySegments(reply(reply2, before, "streaming"));
+  assert.equal(long.liveTail, reply2);
+  assert.deepEqual(long.segments.map((s) => [s.id, s.state]), [["start", "complete"]]);
+  const wide = "长".repeat(161);
+  assert.equal(activitySegments(reply(wide, before, "streaming")).liveTail, wide);
+  const blank = activitySegments(reply("  ", before, "streaming"));
+  assert.equal(blank.liveTail, null);
+  assert.deepEqual(blank.segments.map((s) => [s.id, s.state]), [["start", "running"]]);
 });
 
 test("the last segment stays live while the model thinks after its calls", () => {
