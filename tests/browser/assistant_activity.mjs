@@ -186,10 +186,6 @@ try {
   await page.getByText("Check assets", { exact: true }).waitFor();
   await render(message([]), true);
   await page.getByText("Thinking…", { exact: true }).waitFor();
-  // Between calls the progress line names the step just finished, with its (still) icon.
-  await render(message([{ id: "d:1", name: "opendirector canvas show", textOffset: 0, status: "complete" }]));
-  await page.locator(".cw-chat-progress").filter({ hasText: /^Done: .+, working out the next step…$/ }).waitFor();
-  assert.match(await page.locator(".cw-chat-progress img").getAttribute("src"), /open_director_logo(?!_anim)/);
 
   const suggestionList = "\n\n- Expand the opening\n- Change the ending\n- Save the storyboard\n\n";
   const replyText = prefix + "Done." + suggestionList;
@@ -479,7 +475,7 @@ try {
   await page.locator('.cw-chat-message-actions').click();
   await modal.waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ passed: true, checks: ["single history fold", "running segment peek", "1000 collapsed calls", "lazy pagination", "stable disclosure state", "auto-collapse on finish", "muted failure with expandable details", "start segment, live narration segment and reply tail once", "call icons (shell running opendirector stays terminal, animated logo in progress line)", "live timer", "320px one-line rows and keyboard focus", "public messages", "plan, thinking and last finished step", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links", "stored failure reason", "failure contrast on both sheets"] }));
+  console.log(JSON.stringify({ passed: true, checks: ["single history fold", "running segment peek", "1000 collapsed calls", "lazy pagination", "stable disclosure state", "auto-collapse on finish", "muted failure with expandable details", "start segment, live narration segment and reply tail once", "call icons (shell running opendirector stays terminal, animated logo in progress line)", "live timer", "320px one-line rows and keyboard focus", "public messages", "plan and thinking", "four citation groups", "copy and reopen", "partial streaming citation", "bilingual missing sources", "card border and top-right close", "dark and light long URLs", "keyboard and focus restoration", "copy errors and opening links", "stored failure reason", "failure contrast on both sheets"] }));
 } finally {
   await page.evaluate(() => window.replyFixture?.unmount()).catch(() => {});
   await browser.close();

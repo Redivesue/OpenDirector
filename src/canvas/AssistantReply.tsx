@@ -142,8 +142,6 @@ export const AssistantReply = memo(function AssistantReply({
   const body = liveTail === null ? sections.reply : [{ type: "text" as const, id: "tail", text: liveTail }];
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
   const runningCall = runningTool !== undefined;
-  // The progress line names the running call, or between calls the one just finished (unless a plan step leads).
-  const stepTool = runningTool ?? (message.plan?.some((entry) => entry.status === "in_progress") ? undefined : message.tools?.at(-1));
   return (
     <>
       {!!message.plan?.length && <details className="cw-chat-plan cw-chat-activity">
@@ -178,7 +176,7 @@ export const AssistantReply = memo(function AssistantReply({
         <div className="cw-chat-progress" role="status" aria-live="polite">
           <span className="cw-chat-waiting" aria-hidden="true"><i /><i /><i /></span>
           {/* The call in progress shows its icon here; an OpenDirector call shows the animated logo. */}
-          {stepTool && <ToolIcon tool={stepTool} />}
+          {runningTool && <ToolIcon tool={runningTool} />}
           {activityProgress(message, thinking, t)}
         </div>
       )}

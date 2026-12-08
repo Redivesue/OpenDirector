@@ -51,13 +51,9 @@ test("activity progress follows running calls, thinking and plan state", () => {
   const reply = message([tool("a", 0, "running"), tool("b", 0, "running")]);
   assert.equal(activityProgress(reply, true), "正在执行：读取网页（2 项进行中）");
   reply.tools = [tool("a", 0, "complete")];
-  // Between calls the line names the step just finished, not a bare "thinking".
-  assert.equal(activityProgress(reply, true), "已完成：读取网页，正在想下一步…");
-  assert.equal(activityProgress(reply, false), "已完成：读取网页，正在想下一步…");
-  assert.equal(activityProgress({ ...reply, plan: [{ content: "检查结果", status: "in_progress" }] }, false), "正在执行计划：检查结果");
-  reply.tools = [];
   assert.equal(activityProgress(reply, true), "正在思考…");
   assert.equal(activityProgress(reply, false), "思考中…");
+  assert.equal(activityProgress({ ...reply, plan: [{ content: "检查结果", status: "in_progress" }] }, false), "正在执行计划：检查结果");
 });
 
 
