@@ -1,0 +1,27 @@
+{
+ "base": "http://127.0.0.1:8096",
+ "projectId": "a207f038-1072-41cf-904d-9c1ed58118c4",
+ "positive": {
+  "http": 200,
+  "status": "applied",
+  "issues": [],
+  "savedOrders": [
+   0,
+   1
+  ],
+  "newNode": true,
+  "referenceCount": 2
+ },
+ "negative_missing_source": {
+  "http": 200,
+  "status": "rejected",
+  "issues": [
+   [
+    "missing_object",
+    "业务对象不存在。"
+   ]
+  ],
+  "snapshotUnchanged": true,
+  "jobs": 0
+ }
+}
