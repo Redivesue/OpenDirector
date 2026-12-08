@@ -388,6 +388,7 @@ export function AssistantPanel({
   }
 
   useEffect(() => {setMediaPreview(null);}, [documentId, value.conversationId, open]);
+  useEffect(() => {setRevealed(new Set());}, [documentId, value.conversationId]);
   useEffect(() => {
     const closePreview = () => setMediaPreview(null);
     window.addEventListener("resize", closePreview);
