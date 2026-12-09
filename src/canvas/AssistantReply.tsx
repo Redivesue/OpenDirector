@@ -153,7 +153,7 @@ export const AssistantReply = memo(function AssistantReply({
           {step.content}
         </li>)}</ol>
       </details>}
-      {(streaming || segments.length > 0) && (
+      {(message.tools?.length ?? 0) > 0 && (
         <ExecutionHistory message={message} segments={segments} disclosure={disclosure} renderTool={renderTool} t={t} />
       )}
       {liveTail !== null && (
