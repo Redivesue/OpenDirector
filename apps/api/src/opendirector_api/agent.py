@@ -1081,7 +1081,7 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
             async with aclosing(runtimes.stream(run)) as stream:
                 async for event in stream:
                     if event['type'] == 'model':
-                        reported_model = event['model']
+                        reported_model = reported_model or event['model']
                         continue
                     if event['type'] == 'delta':
                         text += event['text']

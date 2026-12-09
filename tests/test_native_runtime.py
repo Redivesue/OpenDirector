@@ -1217,6 +1217,7 @@ def test_reported_model_comes_from_each_cli_public_stream():
 CLAUDE_REPORTING_CLI = '''import json, sys
 sys.stdin.read()
 print(json.dumps({'type':'system','subtype':'init','session_id':'reported','model':'claude-reported'}))
+print(json.dumps({'type':'system','subtype':'init','session_id':'reported','model':'claude-later'}))
 print(json.dumps({'type':'assistant','session_id':'reported','message':{'content':[{'type':'text','text':'done'}]}}))
 '''
 
