@@ -1200,3 +1200,18 @@ def test_a_rejected_login_is_stored_with_its_cause(tmp_path, monkeypatch):
     reloaded = client.get(path + '/assistant').json()['messages'][-1]
     assert reloaded['errorCode'] == 'agent_cli_login'
     assert reloaded['error'] == reply['error']
+
+
+def test_reported_model_comes_from_each_cli_public_stream():
+    # Shapes copied from bench traces (notes/agent-cli-bench, 2026-12-09).
+    assert native.reported_model('claude', {'type': 'system', 'subtype': 'init', 'model': 'claude-sonnet-5-5'}) == 'claude-sonnet-5-5'
+    assert native.reported_model('claude', {'type': 'assistant', 'model': 'x'}) is None
+    assert native.reported_model('antigravity', {'event': 'init', 'init': {'model': 'gemini-4-neon-high'}}) == 'gemini-4-neon-high'
+    # On its CLI default, agy's init names no model.
+    assert native.reported_model('antigravity', {'event': 'init', 'init': {'cwd': '/w'}}) is None
+    session = {'jsonrpc': '2.0', 'id': 2, 'result': {'sessionId': 's', 'configOptions': [
+        {'id': 'reasoning_effort', 'currentValue': 'high'},
+        {'id': 'model', 'currentValue': '["deepseek-account","deepseek-flash"]', 'options': []}]}}
+    assert native.reported_model('deepseek', session) == '["deepseek-account","deepseek-flash"]'
+    assert native.reported_model('deepseek', {'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': 1}}) is None
+    assert native.reported_model('codex', {'type': 'thread.started', 'thread_id': 't'}) is None
