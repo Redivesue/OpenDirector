@@ -176,7 +176,7 @@ export function ExecutionHistory({ message, segments, disclosure, renderTool, t 
               {counts.jobsRunning > 0 && ` · ${t("assistant.reply.jobsRunningCount", { count: counts.jobsRunning })}`}
               {counts.failed > 0 && ` · ${t("assistant.reply.failedCount", { count: counts.failed })}`}
             </span>
-            <span className="cw-chat-short" aria-hidden="true">
+            <span className="cw-chat-short">
               {t("assistant.reply.progressShort", { done: counts.complete, total: tools.length })}
               {counts.failed > 0 && ` · ${t("assistant.reply.failedCount", { count: counts.failed })}`}
             </span>
