@@ -108,7 +108,6 @@ export interface ChatMessage {
   skills?: string[];
   model?: string | null;
   modelIsCliDefault?: boolean;
-  /** Model the CLI reported for a CLI-default turn; absent when it did not say. */
   reportedModel?: string;
   runtimeModel?: string | null;
   thinking?: Thinking;

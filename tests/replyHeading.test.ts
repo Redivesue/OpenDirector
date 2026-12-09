@@ -13,26 +13,22 @@ const runtimes = [
 ] as const;
 const reply = (fields: Partial<ChatMessage>) => ({ runtime: undefined, model: undefined, ...fields }) as ChatMessage;
 
-test("a running CLI-default turn names the catalog default, as the Agent picker does", () => {
-  const catalogs = { codex: [{ id: "gpt-x", label: "GPT X", efforts: [], isDefault: true }, { id: "o", label: "O", efforts: [] }] };
-  assert.equal(replyModelLine(reply({ runtime: "codex", modelIsCliDefault: true, status: "streaming" }), runtimes, catalogs, zh), "GPT X - Codex");
-});
-
-test("a finished CLI-default turn names the model the CLI reported, never today's default", () => {
+test("a CLI-default turn names the model the CLI reported, never the catalog default", () => {
   const catalogs = { claude: [{ id: "sonnet", label: "Sonnet 5.5", efforts: [], isDefault: true }, { id: "opus", label: "Opus 5.5", efforts: [] }] };
-  const finished = { runtime: "claude", modelIsCliDefault: true, status: "complete" } as const;
-  assert.equal(replyModelLine(reply({ ...finished, reportedModel: "opus" }), runtimes, catalogs, en), "Opus 5.5 - Claude Code");
-  assert.equal(replyModelLine(reply({ ...finished, reportedModel: "claude-x" }), runtimes, {}, en), "claude-x - Claude Code");
-  assert.equal(replyModelLine(reply(finished), runtimes, catalogs, zh), "CLI 默认模型 - Claude Code");
-  const deepseek = { runtime: "deepseek", modelIsCliDefault: true, status: "complete", reportedModel: '["a","flash"]' } as const;
+  const turn = { runtime: "claude", modelIsCliDefault: true } as const;
+  assert.equal(replyModelLine(reply({ ...turn, reportedModel: "opus" }), runtimes, catalogs, en), "Opus 5.5 - Claude Code");
+  assert.equal(replyModelLine(reply({ ...turn, reportedModel: "claude-x" }), runtimes, {}, en), "claude-x - Claude Code");
+  const deepseek = { runtime: "deepseek", modelIsCliDefault: true, reportedModel: '["a","flash"]' } as const;
   assert.equal(replyModelLine(reply(deepseek), runtimes, { deepseek: [{ id: '["a","flash"]', label: "V4 Flash", efforts: [] }] }, en), "V4 Flash - DeepSeek Harness");
   assert.equal(replyModelLine(reply(deepseek), runtimes, {}, en), "DeepSeek Harness");
 });
 
-test("without a default in the catalog (agy, Pi) or without a catalog, it says CLI default model", () => {
-  const agy = { antigravity: [{ id: "gemini", label: "Gemini", efforts: [] }] };
-  assert.equal(replyModelLine(reply({ runtime: "antigravity", modelIsCliDefault: true, status: "streaming" }), runtimes, agy, zh), "CLI 默认模型 - Antigravity");
-  assert.equal(replyModelLine(reply({ runtime: "codex", modelIsCliDefault: true }), runtimes, {}, en), "CLI default model - Codex");
+test("until the CLI reports a model, running or finished, it says CLI default model", () => {
+  const catalogs = { claude: [{ id: "sonnet", label: "Sonnet 5.5", efforts: [], isDefault: true }] };
+  for (const status of ["streaming", "complete"] as const) {
+    assert.equal(replyModelLine(reply({ runtime: "claude", modelIsCliDefault: true, status }), runtimes, catalogs, zh), "CLI 默认模型 - Claude Code");
+  }
+  assert.equal(replyModelLine(reply({ runtime: "antigravity", modelIsCliDefault: true }), runtimes, {}, en), "CLI default model - Antigravity");
 });
 
 test("an explicit model uses its catalog label when loaded, else the recorded id", () => {
@@ -53,15 +49,15 @@ test("the built-in runtime, unknown runtimes and turns without a model add no CL
   assert.equal(replyModelLine(reply({ runtime: "codex" }), runtimes, {}, en), null);
 });
 
-test("headings fetch catalogs only for running or reported CLI-default turns and DeepSeek", () => {
+test("headings fetch catalogs only for reported CLI-default turns and DeepSeek", () => {
   const messages = [
     { role: "assistant", runtime: "codex", modelIsCliDefault: true, status: "streaming" },
     { role: "assistant", runtime: "pi", modelIsCliDefault: true, status: "complete" },
-    { role: "assistant", runtime: "claude", modelIsCliDefault: true, status: "complete", reportedModel: "opus" },
+    { role: "assistant", runtime: "claude", modelIsCliDefault: true, reportedModel: "opus" },
     { role: "assistant", runtime: "claude", model: "sonnet" },
     { role: "assistant", runtime: "deepseek", model: "ds" },
     { role: "assistant", runtime: "default", modelIsCliDefault: true },
     { role: "user", runtime: "pi", modelIsCliDefault: true },
   ] as ChatMessage[];
-  assert.deepEqual(headingCatalogRuntimes(messages), ["claude", "codex", "deepseek"]);
+  assert.deepEqual(headingCatalogRuntimes(messages), ["claude", "deepseek"]);
 });

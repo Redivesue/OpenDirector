@@ -4,7 +4,7 @@ import type { Translate } from "../i18n/I18nProvider.tsx";
 export type RuntimeCatalogs = Partial<Record<AgentRuntime, readonly RuntimeModel[]>>;
 
 export function replyModelLine(
-  message: Pick<ChatMessage, "runtime" | "model" | "modelIsCliDefault" | "reportedModel" | "status">,
+  message: Pick<ChatMessage, "runtime" | "model" | "modelIsCliDefault" | "reportedModel">,
   runtimes: readonly Pick<RuntimeInfo, "id" | "label">[],
   catalogs: RuntimeCatalogs,
   t: Translate,
@@ -15,10 +15,7 @@ export function replyModelLine(
     (runtime === "deepseek" ? "DeepSeek Harness" : id);
   let model: string | null = null;
   if (message.modelIsCliDefault) {
-    // The catalog default is today's; only a running turn can borrow it.
-    if (message.reportedModel) model = named(message.reportedModel);
-    else if (message.status === "streaming") model = rows?.find((row) => row.isDefault)?.label ?? null;
-    model ??= t("assistant.agent.cliDefault");
+    model = message.reportedModel ? named(message.reportedModel) : t("assistant.agent.cliDefault");
   } else if (message.model) {
     model = named(message.model);
   }
@@ -29,13 +26,14 @@ export function replyModelLine(
 }
 
 export function headingCatalogRuntimes(
-  messages: readonly Pick<ChatMessage, "role" | "runtime" | "model" | "modelIsCliDefault" | "reportedModel" | "status">[],
+  messages: readonly Pick<ChatMessage, "role" | "runtime" | "model" | "modelIsCliDefault" | "reportedModel">[],
 ): AgentRuntime[] {
   const needed = new Set<AgentRuntime>();
   for (const message of messages) {
     if (message.role !== "assistant" || !message.runtime || message.runtime === "default") continue;
-    const cliDefault = message.modelIsCliDefault && (message.reportedModel || message.status === "streaming");
-    if (cliDefault || (message.runtime === "deepseek" && message.model)) needed.add(message.runtime);
+    if ((message.modelIsCliDefault && message.reportedModel) || (message.runtime === "deepseek" && message.model)) {
+      needed.add(message.runtime);
+    }
   }
   return [...needed].sort();
 }

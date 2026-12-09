@@ -1081,7 +1081,6 @@ def agent_routes(projects, generation, configs, provider=None, *, active=None) -
             async with aclosing(runtimes.stream(run)) as stream:
                 async for event in stream:
                     if event['type'] == 'model':
-                        # The CLI default can change later; keep what this turn ran on.
                         reported_model = event['model']
                         continue
                     if event['type'] == 'delta':
