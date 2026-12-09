@@ -25,7 +25,6 @@ try {
   });
   const render = (value, thinking = false) => page.evaluate(({ value, thinking }) =>
     window.replyFixture.render(value, thinking), { value, thinking });
-  // One history fold (#754): narration segments inside, the running one peeking out while folded.
   const history = page.locator(".cw-chat-execution-history");
   const historySummary = history.locator(":scope > summary");
   const peek = page.locator(".cw-chat-activity-peek > .cw-chat-segment");
@@ -39,7 +38,6 @@ try {
   await peek.waitFor();
   assert.equal(await peek.count(), 1);
   assert.equal(await peek.evaluate((element) => element.classList.contains("is-running")), true);
-  // The narration is the segment title, not body text, and the running command shows once, at the bottom.
   assert.equal(await peek.locator(".cw-chat-segment-title").innerText(), prefix);
   assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
   assert.equal(await page.locator('[role="status"]').innerText(), "Running: Read a web page");
@@ -67,7 +65,6 @@ try {
   });
   calls[calls.length - 1] = { ...calls.at(-1), status: "failed", error: "Page unavailable" };
   await render({ ...message(calls, prefix + "Done."), status: "complete" });
-  // The finished reply folds its history; the body is the reply alone.
   await page.waitForFunction(() => !document.querySelector(".cw-chat-execution-history")?.open);
   await historySummary.locator(".cw-chat-long").getByText("1000/1001 complete · 1 failed", { exact: true }).waitFor();
   assert.equal(await page.locator(".cw-chat-activity-peek").count(), 0);
@@ -76,7 +73,6 @@ try {
   assert.equal(await page.locator('[role="timer"]').count(), 0);
   await historySummary.click();
   assert.equal(await listed.evaluate((element) => element.classList.contains("is-failed")), true);
-  // The segment kept its open state through the finish; the failed call's detail stays folded until asked.
   const failure = page.locator(".cw-chat-segment-calls > details.is-failed");
   await failure.waitFor();
   assert.equal(await page.getByText("Page unavailable", { exact: true }).isVisible(), false);
@@ -85,8 +81,6 @@ try {
   await historySummary.click();
   await page.locator(".cw-chat-segments").waitFor({ state: "detached" });
 
-  // Calls before any narration (agy, Pi) open a start segment. A short line streaming after the last call is
-  // narration: it is the running segment, never the body, and keeps its place when another call follows.
   const silent = [{ id: "a:1", name: "run_command", textOffset: 0, status: "complete", arguments: { CommandLine: "ls" } }];
   await render(message(silent, "Writing the summary"));
   await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
@@ -103,7 +97,6 @@ try {
   assert.equal(await page.locator(".cw-chat-markdown").count(), 0);
   assert.equal((await page.locator("#activity-test").innerText()).split("Writing the summary").length - 1, 1);
 
-  // A tail past one line is the reply: printed once under "Replying", not in the history.
   const outline = "Here is the outline:\n\n1. Opening";
   await render(message(silent, outline));
   await page.locator(".cw-chat-replying").getByText("Replying", { exact: true }).waitFor();
@@ -113,7 +106,6 @@ try {
   await render(message(followed, "Writing the summary"));
   await peek.locator(".cw-chat-segment-title").getByText("Writing the summary", { exact: true }).waitFor();
 
-  // Call icons: terminal command, OpenDirector operation (animated logo while running), other tool.
   await historySummary.click();
   await listed.last().locator(":scope > summary").click();
   await page.locator(".cw-chat-segment-calls img").first().waitFor();
@@ -121,10 +113,8 @@ try {
   await listed.first().locator(":scope > summary").click();
   assert.ok((await page.locator('.cw-chat-segment-calls svg.cw-chat-tool-icon path').first().getAttribute("d")).includes("12 15h5"));
   await historySummary.click();
-  // Folded, the running OpenDirector call still shows its animated logo in the progress line.
   assert.match(await page.locator(".cw-chat-progress img").getAttribute("src"), /open_director_logo_anim/);
 
-  // Live timer: whole seconds, silent for screen readers, gone once the reply ends.
   const started = new Date(Date.now() - 65_000).toISOString();
   await render({ ...message(followed, "Writing the summary"), startedAt: started });
   const timer = page.locator('[role="timer"]');
@@ -136,7 +126,6 @@ try {
   await render({ ...message(followed, "Writing the summary"), startedAt: new Date(Date.now() + 60_000).toISOString() });
   await page.waitForFunction(() => document.querySelector('[role="timer"]')?.textContent === "0s");
 
-  // 320px panel: one-line rows with the short progress form, visible keyboard focus, Enter toggles.
   await page.evaluate(() => {
     const host = document.getElementById("activity-test");
     const panel = document.createElement("div");
@@ -192,7 +181,6 @@ try {
   const replyText = prefix + "Done." + suggestionList;
   const suggestionCalls = [{ ...tools(1)[0], status: "complete" }];
   await render(message(suggestionCalls, replyText + "[opendirector-rep"));
-  // The reply still streaming is body text, outside the history, with the partial marker hidden.
   await page.locator(".cw-chat-markdown").getByText("Expand the opening", { exact: true }).waitFor();
   assert.equal((await history.innerText()).includes("Expand the opening"), false);
   assert.ok(!(await page.locator("#activity-test").innerText()).includes("opendirector-rep"));

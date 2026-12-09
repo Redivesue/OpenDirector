@@ -146,11 +146,8 @@ export function replySections(
 
 export type SegmentState = "running" | "complete" | "failed" | "interrupted";
 
-/** One row of the execution history: the narration written before a run of calls, and those calls. */
 export interface ActivitySegment {
-  /** "start" for calls before any narration, else the narration part's id (stable while calls append). */
   id: string;
-  /** Plain-text narration; empty for the start segment. */
   title: string;
   tools: ChatTool[];
   state: SegmentState;
@@ -158,7 +155,6 @@ export interface ActivitySegment {
 
 const CITATION_MARKERS = /[-][^-\s]*/g;
 
-/** Narration as a one-line plain title: citation markers removed, whitespace collapsed. */
 export function narrationTitle(text: string): string {
   return text.replace(CITATION_MARKERS, "").replace(/\s+/g, " ").trim();
 }
@@ -172,7 +168,6 @@ function liveNarration(text: string): boolean {
 
 function segmentState(tools: readonly ChatTool[], streaming: boolean, live: boolean): SegmentState {
   const running = tools.some((tool) => tool.status === "running");
-  // A call still marked running after the turn ended was cut off.
   if (running && !streaming) return "interrupted";
   if (running || live) return "running";
   if (tools.some((tool) => tool.status === "failed")) return "failed";
@@ -180,12 +175,6 @@ function segmentState(tools: readonly ChatTool[], streaming: boolean, live: bool
   return "complete";
 }
 
-/**
- * Execution history as narration segments, the same for every harness: it only reads text, calls and
- * their text offsets. Calls before the first narration form the "start" segment. While streaming, text
- * after the last call is the reply being written: it is returned as `liveTail`, not as a segment, and
- * becomes a segment only when another call follows it.
- */
 export function activitySegments(
   message: Pick<ChatMessage, "text" | "tools" | "status">,
 ): { segments: ActivitySegment[]; liveTail: string | null } {
@@ -195,13 +184,10 @@ export function activitySegments(
   const parts = [...activity];
   if (streaming && parts.at(-1)?.type === "text") liveTail = (parts.pop() as { text: string }).text;
   const draft: Array<Omit<ActivitySegment, "state">> = [];
-  // A short one-line tail after calls is most likely narration before the next call, so it shows as the
-  // running segment rather than as the reply. Once it grows past a line it is the reply; it never goes back.
   const narrating = liveTail !== null && parts.length > 0 && liveNarration(liveTail);
   for (const part of parts) {
     if (part.type === "text") {
       const title = narrationTitle(part.text);
-      // Blank narration does not open a segment; its calls join the previous one.
       if (title) draft.push({ id: part.id, title, tools: [] });
       continue;
     }
@@ -215,7 +201,6 @@ export function activitySegments(
   }
   const segments = draft.map((segment, index) => ({
     ...segment,
-    // The last segment stays live while the model thinks after its calls and has not started replying.
     state: segmentState(segment.tools, streaming, streaming && liveTail === null && index === draft.length - 1),
   }));
   return { segments, liveTail };
@@ -243,15 +228,9 @@ function commandText(tool: ChatTool): string | null {
   return null;
 }
 
-/**
- * Icon category of a call, by name and arguments rather than a per-harness list: OpenDirector's own
- * tools and `opendirector …` commands (through the CLI bridge or typed into a shell), terminal commands,
- * and everything else.
- */
 export function toolKind(tool: ChatTool): ToolKind {
   const name = tool.name.trim();
   const command = commandText(tool)?.trim() ?? "";
-  // A shell call is a terminal command even when it runs `opendirector …`; the bridge reports those itself.
   if (TERMINAL_TOOLS.has(name.toLowerCase()) || command) return "terminal";
   if (/^opendirector(\s|$)/i.test(name)) return "opendirector";
   const key = Object.hasOwn(TOOL_NAMES, name) ? TOOL_NAMES[name] : undefined;

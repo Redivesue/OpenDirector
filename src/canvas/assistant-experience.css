@@ -257,7 +257,6 @@
 .cw-chat-tool-data[open] > summary > svg { transform: rotate(90deg); }
 .cw-chat-tool-data > pre { max-height: 240px; overflow: auto; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid var(--chat-border); border-radius: 6px; background: var(--chat-input); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
 
-/* Execution history (#754): one fold, narration segments inside, each folding once to its calls. */
 .cw-chat-execution-history > summary > span { flex: 0 1 auto; }
 .cw-chat-execution-history > summary > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw-chat-timer { flex-shrink: 0; color: var(--chat-muted); font-size: 11px; font-variant-numeric: tabular-nums; }

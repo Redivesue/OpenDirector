@@ -112,7 +112,6 @@ export const AssistantReply = memo(function AssistantReply({
   const { segments, liveTail } = useMemo(() => activitySegments(message), [message]);
   const streaming = message.status === "streaming";
   const disclosure = useDisclosure();
-  // When the reply finishes, the history folds itself; segment and call folds keep their state.
   const previousStatus = useRef(message.status);
   useEffect(() => {
     if (previousStatus.current === "streaming" && message.status !== "streaming") disclosure.set("history", false);
@@ -138,7 +137,6 @@ export const AssistantReply = memo(function AssistantReply({
       onOpenChange={(open) => disclosure.set(`tool:${tool.id}`, open)}
     />
   );
-  // Text still streaming after the last call is the reply being written: shown once, as the body.
   const body = liveTail === null ? sections.reply : [{ type: "text" as const, id: "tail", text: liveTail }];
   const runningTool = [...(message.tools ?? [])].reverse().find((tool) => tool.status === "running");
   const runningCall = runningTool !== undefined;
@@ -175,7 +173,6 @@ export const AssistantReply = memo(function AssistantReply({
       {streaming && (liveTail === null || runningCall) && (
         <div className="cw-chat-progress" role="status" aria-live="polite">
           <span className="cw-chat-waiting" aria-hidden="true"><i /><i /><i /></span>
-          {/* The call in progress shows its icon here; an OpenDirector call shows the animated logo. */}
           {runningTool && <ToolIcon tool={runningTool} />}
           {activityProgress(message, thinking, t)}
         </div>

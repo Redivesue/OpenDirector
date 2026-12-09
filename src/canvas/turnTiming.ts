@@ -53,7 +53,6 @@ export function chatTurnTiming(
   return turn.status === "complete" ? turnTimingLabel(turn, t) : turnTiming(turn, t).duration;
 }
 
-/** Live elapsed time in whole seconds, so a ticking counter never shows tenths: 65000 -> "1m 05s". */
 export function formatElapsed(ms: number): string {
   const seconds = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
   const pad = (value: number) => String(value).padStart(2, "0");

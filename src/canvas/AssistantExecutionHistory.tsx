@@ -1,4 +1,3 @@
-/** The single execution-history fold of an assistant reply: narration segments, each folding once to its calls. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { ChatMessage, ChatTool } from "../backend/chat";
@@ -13,10 +12,6 @@ import { formatElapsed } from "./turnTiming.ts";
 
 const PAGE = 50;
 
-/**
- * Open state of the history, its segments and calls, keyed so it survives re-renders while streaming and a
- * segment moving between the peek row and the list. `hidden` freezes how many earlier rows stay unrendered.
- */
 export interface Disclosure {
   isOpen(key: string): boolean;
   set(key: string, open: boolean): void;
@@ -45,13 +40,11 @@ export function useDisclosure(): Disclosure {
   }), [open, hidden, set, setHidden]);
 }
 
-/** Opening a long list renders only the latest page; rows that arrive later append below it. */
 function toggleWithPage(disclosure: Disclosure, key: string, next: boolean, total: number) {
   if (next && disclosure.hidden(key) === undefined) disclosure.setHidden(key, Math.max(0, total - PAGE));
   disclosure.set(key, next);
 }
 
-/** Icon of a call row: terminal commands, OpenDirector operations (logo, animated while running), other tools. */
 export function ToolIcon({ tool }: { tool: ChatTool }) {
   const kind = toolKind(tool);
   if (kind === "opendirector") {
@@ -66,7 +59,6 @@ export function ToolIcon({ tool }: { tool: ChatTool }) {
   return <CanvasIcon className="cw-chat-tool-icon" name={kind === "terminal" ? "terminal" : "tool"} size={14} />;
 }
 
-/** Ticks once a second on its own, so the reply and its markdown do not re-render with it. */
 function HistoryTimer({ startedAt, t }: { startedAt?: string | null; t: Translate }) {
   const start = startedAt ? Date.parse(startedAt) : Number.NaN;
   const [now, setNow] = useState(() => Date.now());
@@ -78,7 +70,6 @@ function HistoryTimer({ startedAt, t }: { startedAt?: string | null; t: Translat
   }, [start]);
   if (!Number.isFinite(start)) return null;
   const time = formatElapsed(now - start);
-  // The chat log is a polite live region; the timer must not be announced every second.
   return <span className="cw-chat-timer" role="timer" aria-live="off" aria-label={t("assistant.reply.elapsed", { time })}>{time}</span>;
 }
 
@@ -192,7 +183,6 @@ export function ExecutionHistory({ message, segments, disclosure, renderTool, t 
           {segments.slice(hidden).map(row)}
         </div>}
       </details>
-      {/* While running and folded, only the segment in progress shows, under the history row. */}
       {streaming && !open && running && <div className="cw-chat-activity-peek">{row(running)}</div>}
     </>
   );

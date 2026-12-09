@@ -133,9 +133,7 @@ export function AssistantPanel({
   const chat = useAssistantChat(documentId, catalog, onTurnEnd, t, open, readOnly);
   const { value } = chat;
   const { results, timelines, snapshot } = useAssistantResults(documentId, open && !collapsible, value.messages);
-  // Model catalogs the reply headings need (CLI-default turns, DeepSeek); shares the picker's cache.
   const [headingCatalogs, setHeadingCatalogs] = useState<RuntimeCatalogs>({});
-  // Only the selected runtime is probed, so others may still read "checking"; skip only known-unusable ones.
   const unusable = chat.runtimes.filter((item) => UNUSABLE_RUNTIME.has(item.status)).map((item) => item.id);
   const catalogRuntimes = headingCatalogRuntimes(value.messages)
     .filter((runtime) => !unusable.includes(runtime)).join(",");
@@ -148,7 +146,6 @@ export function AssistantPanel({
         runtimeModels(documentId, runtime, null, abort.signal).then((models) => {
           if (active) setHeadingCatalogs((current) => ({ ...current, [runtime]: models }));
         }).catch(() => {
-          // Without the optional catalog the heading falls back to "CLI default model" or the model id.
         });
       }
     }

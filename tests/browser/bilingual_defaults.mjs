@@ -133,8 +133,6 @@ try {
     assert.ok(response.ok(), await response.text());
     assert.match(await response.text(), /"type"\s*:\s*"end"/);
   }
-  // Reply headings read "model - CLI" (#754): a CLI-default turn names the catalog's default row, the
-  // way the Agent picker does; the second turn recorded the old literal label as its model.
   await page.route("**/assistant/runtimes?probe=false", async (route) => {
     const rows = await (await route.fetch()).json();
     await route.fulfill({ json: rows.map((row) => row.id === "codex" ? { ...row, available: true, status: "ready" } : row) });

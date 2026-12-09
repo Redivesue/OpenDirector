@@ -56,7 +56,6 @@ try {
     const history = page.locator(".cw-chat-execution-history");
     await history.locator(":scope > summary .cw-chat-long").getByText(text.summary, { exact: true }).waitFor();
     await history.locator(":scope > summary").click();
-    // One fold only: the calls sit in a single segment (no narration before them), not in a second history.
     const segment = page.locator(".cw-chat-segments > .cw-chat-segment");
     await segment.waitFor();
     assert.equal(await segment.count(), 1);

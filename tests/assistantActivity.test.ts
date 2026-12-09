@@ -149,8 +149,6 @@ test("completed waits count by tool completion and separate expired windows from
   );
 });
 
-// ---------- execution history segments (#754), one fixture per harness shape ----------
-
 const call = (
   id: string, offset: number, name: string, status: ChatTool["status"] = "complete",
   args?: Record<string, unknown>,
@@ -173,7 +171,6 @@ test("narrated runs (Claude Code, OpenCode, Codex): each narration opens a segme
     ["text-cli:1", "先看看工程。", ["cli:1"], "complete"],
     ["text-cli:2", "现在创建四个文本节点。", ["cli:2", "cli:3"], "failed"],
   ]);
-  // Titles and reply together are the whole text once: nothing printed twice.
   const [tail] = replySections(message).reply;
   assert.equal(tail.type, "text");
   if (tail.type === "text") assert.equal(segments.map((s) => s.title).join("") + tail.text, a + b + done);
@@ -196,7 +193,7 @@ test("silent runs (agy, Pi): calls before any narration form the start segment",
 test("a short line after the last call is the running segment, and keeps its place when a call follows", () => {
   const a = "查一下素材。";
   const first = activitySegments(reply(a, [], "streaming"));
-  assert.deepEqual(first, { segments: [], liveTail: null }); // no calls: plain reply, no history
+  assert.deepEqual(first, { segments: [], liveTail: null });
   const before = [call("cli:1", 0, "opendirector query")];
   const streaming = activitySegments(reply(a, before, "streaming"));
   assert.equal(streaming.liveTail, null);
@@ -255,18 +252,14 @@ test("segment progress counts completed and failed calls", () => {
 });
 
 test("call icons are chosen by name and arguments, the same for every harness", () => {
-  // CLI bridge (Claude Code, Codex, OpenCode, Pi, agy) and OpenDirector's own tools (Default runtime).
   assert.equal(toolKind(call("cli:1", 0, "opendirector canvas text create")), "opendirector");
   assert.equal(toolKind(call("q", 0, "execute_command")), "opendirector");
   assert.equal(toolKind(call("v", 0, "voice_list")), "opendirector");
-  // A shell running `opendirector …` is still a terminal command; the bridge reports its own rows.
   assert.equal(toolKind(call("n", 0, "run_command", "failed", { CommandLine: "opendirector canvas show" })), "terminal");
   assert.equal(toolKind(call("s", 0, "bash", "complete", { command: "opendirector project show" })), "terminal");
-  // Terminal commands: agy run_command, Default bash, a DeepSeek free-text title with a command argument.
   assert.equal(toolKind(call("r", 0, "run_command", "complete", { CommandLine: "ffprobe a.mp4" })), "terminal");
   assert.equal(toolKind(call("b", 0, "bash", "complete", { command: "ls" })), "terminal");
   assert.equal(toolKind(call("d", 0, "List files in src", "complete", { command: ["ls", "src"] })), "terminal");
-  // Everything else.
   assert.equal(toolKind(call("f", 0, "read_file", "complete", { Path: "/a" })), "tool");
   assert.equal(toolKind(call("w", 0, "web_search")), "tool");
   assert.equal(toolKind(call("p", 0, "constructor")), "tool");
