@@ -18,9 +18,11 @@ test("a CLI-default turn names the model the CLI reported, never the catalog def
   const turn = { runtime: "claude", modelIsCliDefault: true } as const;
   assert.equal(replyModelLine(reply({ ...turn, reportedModel: "opus" }), runtimes, catalogs, en), "Opus 5.5 - Claude Code");
   assert.equal(replyModelLine(reply({ ...turn, reportedModel: "claude-x" }), runtimes, {}, en), "claude-x - Claude Code");
-  const deepseek = { runtime: "deepseek", modelIsCliDefault: true, reportedModel: '["a","flash"]' } as const;
-  assert.equal(replyModelLine(reply(deepseek), runtimes, { deepseek: [{ id: '["a","flash"]', label: "V4 Flash", efforts: [] }] }, en), "V4 Flash - DeepSeek Harness");
-  assert.equal(replyModelLine(reply(deepseek), runtimes, {}, en), "DeepSeek Harness");
+  const deepseek = { runtime: "deepseek", modelIsCliDefault: true, reportedModel: "DeepSeek-V4.1-Flash" } as const;
+  const changed = { deepseek: [{ id: '["a","pro"]', label: "DeepSeek-V4-Pro", efforts: [], isDefault: true }] };
+  for (const catalog of [{}, changed]) {
+    assert.equal(replyModelLine(reply(deepseek), runtimes, catalog, en), "DeepSeek-V4.1-Flash - DeepSeek Harness");
+  }
 });
 
 test("until the CLI reports a model, running or finished, it says CLI default model", () => {

@@ -204,8 +204,11 @@ def reported_model(runtime: str, raw: dict) -> str | None:
         model = raw.get('model')
     elif runtime == 'deepseek' and isinstance(raw.get('result'), dict):
         options = raw['result'].get('configOptions') or []
-        model = next((item.get('currentValue') for item in options
-                      if isinstance(item, dict) and item.get('id') == 'model'), None)
+        select = next((item for item in options if isinstance(item, dict) and item.get('id') == 'model'), {})
+        choices = [choice for group in select.get('options') or [] if isinstance(group, dict)
+                   for choice in group.get('options', [group]) if isinstance(choice, dict)]
+        model = next((choice.get('name') for choice in choices
+                      if choice.get('value') == select.get('currentValue')), None)
     else:
         model = None
     return model if isinstance(model, str) and model else None

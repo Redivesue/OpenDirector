@@ -15,7 +15,8 @@ export function replyModelLine(
     (runtime === "deepseek" ? "DeepSeek Harness" : id);
   let model: string | null = null;
   if (message.modelIsCliDefault) {
-    model = message.reportedModel ? named(message.reportedModel) : t("assistant.agent.cliDefault");
+    const reported = message.reportedModel;
+    model = reported ? rows?.find((row) => row.id === reported)?.label ?? reported : t("assistant.agent.cliDefault");
   } else if (message.model) {
     model = named(message.model);
   }

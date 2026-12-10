@@ -1208,8 +1208,12 @@ def test_reported_model_comes_from_each_cli_public_stream():
     assert native.reported_model('antigravity', {'event': 'init', 'init': {'model': 'gemini-4-neon-high'}}) is None
     session = {'jsonrpc': '2.0', 'id': 2, 'result': {'sessionId': 's', 'configOptions': [
         {'id': 'reasoning_effort', 'currentValue': 'high'},
-        {'id': 'model', 'currentValue': '["deepseek-account","deepseek-flash"]', 'options': []}]}}
-    assert native.reported_model('deepseek', session) == '["deepseek-account","deepseek-flash"]'
+        {'id': 'model', 'currentValue': '["deepseek-account","deepseek-flash"]', 'options': [
+            {'group': 'deepseek-official', 'options': [{'value': '["deepseek-official","deepseek-flash"]', 'name': 'Official Flash'}]},
+            {'group': 'deepseek-account', 'options': [{'value': '["deepseek-account","deepseek-flash"]', 'name': 'DeepSeek-V4.1-Flash'}]}]}]}}
+    assert native.reported_model('deepseek', session) == 'DeepSeek-V4.1-Flash'
+    session['result']['configOptions'][1]['currentValue'] = '["gone","model"]'
+    assert native.reported_model('deepseek', session) is None
     assert native.reported_model('deepseek', {'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': 1}}) is None
     assert native.reported_model('codex', {'type': 'thread.started', 'thread_id': 't'}) is None
 

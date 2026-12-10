@@ -166,6 +166,24 @@ def test_acp_shared_write_and_native_trace(cli, tmp_path, monkeypatch, mode):
 
 
 
+def test_cli_default_turns_keep_the_reported_model_name_after_resume(cli, tmp_path, monkeypatch):
+    monkeypatch.setenv('DEEPSEEK_TEST', 'success')
+    with TestClient(create_app(LocalProjects(tmp_path)), headers={'X-OpenDirector-Request': '1',
+            'X-OpenDirector-Session': str(uuid4())}) as client:
+        pid = str(uuid4())
+        path = '/api/creation/projects/' + pid
+        assert client.post(path + '/commands', json=dict(type='project.create', projectId=pid,
+            commandId=str(uuid4()), payload={'name': 'DeepSeek default'})).status_code == 200
+        assert client.post(path + '/open').status_code == 200
+        for text in ['Save', 'Continue']:
+            response = client.post(path + '/assistant/turns', json=dict(id=str(uuid4()), runtime='deepseek',
+                text=text, skills=['example'], modelSelections={'image': 'selected-image'}))
+            events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
+            assert events[-1]['error'] is None, events
+        replies = [m for m in client.get(path + '/assistant').json()['messages'] if m['role'] == 'assistant']
+        assert [(m['modelIsCliDefault'], m.get('reportedModel')) for m in replies] == [(True, 'Default model')] * 2
+
+
 def test_cancel_acp_before_collecting_child(cli, tmp_path, monkeypatch):
     monkeypatch.setenv('DEEPSEEK_TEST','wait')
     cancelled=tmp_path/'cancelled'
