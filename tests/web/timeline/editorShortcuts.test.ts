@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   dispatchEditorShortcut,
   isEditableShortcutTarget,
+  isSpaceInteractiveTarget,
   type EditorShortcutEvent,
 } from "../../../apps/web/src/features/editor-shared/useEditorShortcuts.ts";
 
@@ -146,4 +147,47 @@ test("editor shortcuts ignore editable inputs and IME composition, while honorin
   );
   assert.equal(escBubble.stopped, false);
   assert.deepEqual(calls, ["esc-local"]);
+});
+
+test("Space preserves native activation on focused buttons and menuitems", () => {
+  const calls: string[] = [];
+  const buttonTarget = {
+    tagName: "BUTTON",
+    closest: (selector: string) =>
+      selector.includes("button") ? ({} as Element) : null,
+  } as unknown as EventTarget;
+  const tracksTarget = {
+    tagName: "DIV",
+    closest: () => null,
+  } as unknown as EventTarget;
+
+  assert.equal(isSpaceInteractiveTarget(buttonTarget), true);
+  assert.equal(isSpaceInteractiveTarget(tracksTarget), false);
+
+  const spaceOnButton = fakeEvent({
+    key: " ",
+    code: "Space",
+    target: buttonTarget,
+  });
+  assert.equal(
+    dispatchEditorShortcut(spaceOnButton, {
+      onTogglePlay: () => calls.push("play"),
+    }),
+    false,
+  );
+  assert.equal(spaceOnButton.prevented, false);
+
+  const spaceOnTracks = fakeEvent({
+    key: " ",
+    code: "Space",
+    target: tracksTarget,
+  });
+  assert.equal(
+    dispatchEditorShortcut(spaceOnTracks, {
+      onTogglePlay: () => calls.push("play"),
+    }),
+    true,
+  );
+  assert.equal(spaceOnTracks.prevented, true);
+  assert.deepEqual(calls, ["play"]);
 });

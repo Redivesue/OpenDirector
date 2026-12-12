@@ -774,6 +774,71 @@ try {
     await rename(sourcePath + ".held", sourcePath);
   }
 
+  const moreExports = dialog.getByRole("button", {
+    name: "More exports",
+    exact: true,
+  });
+  await moreExports.focus();
+  await page.keyboard.press("Space");
+  await dialog
+    .getByRole("button", { name: "Export editable JSON", exact: true })
+    .waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: "Pause the timeline", exact: true })
+      .count(),
+    0,
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: "Export editable JSON", exact: true })
+      .count(),
+    0,
+  );
+  await dialog.locator(".cw-timeline-tracks").focus();
+  await page.keyboard.press("Space");
+  await dialog
+    .getByRole("button", { name: "Pause the timeline", exact: true })
+    .waitFor();
+  await page.keyboard.press("Space");
+  await dialog
+    .getByRole("button", { name: "Play the timeline", exact: true })
+    .waitFor();
+
+  const clipCountBeforeTrim = await dialog.locator(".cw-timeline-clip").count();
+  const trimClip = dialog.locator(".cw-timeline-clip.visual").first();
+  await trimClip.locator(".cw-timeline-clip-body").click();
+  const outPointInput = dialog.getByLabel("Source out point (s)", {
+    exact: true,
+  });
+  const outBeforeTrim = Number(await outPointInput.inputValue());
+  const trimHandle = trimClip.locator(".cw-timeline-clip-trim.is-end");
+  const trimBox = await trimHandle.boundingBox();
+  await page.mouse.move(
+    trimBox.x + trimBox.width / 2,
+    trimBox.y + trimBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    trimBox.x + trimBox.width / 2 - 20,
+    trimBox.y + trimBox.height / 2,
+    { steps: 4 },
+  );
+  await page.keyboard.press("Delete");
+  assert.equal(
+    await dialog.locator(".cw-timeline-clip").count(),
+    clipCountBeforeTrim,
+  );
+  await page.mouse.up();
+  assert.equal(
+    await dialog.locator(".cw-timeline-clip").count(),
+    clipCountBeforeTrim,
+  );
+  assert.ok(Number(await outPointInput.inputValue()) < outBeforeTrim);
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  assert.equal(Number(await outPointInput.inputValue()), outBeforeTrim);
+
   // After an external edit, switching must not silently advance the dirty
   // editor's version basis. Its retry still conflicts with the saved revision.
   await dialog.locator(".cw-timeline-clip.visual").first().click();

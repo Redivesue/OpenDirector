@@ -48,6 +48,21 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
   return tag === "textarea" || tag === "select";
 }
 
+export function isSpaceInteractiveTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") return false;
+  const element = target as Partial<HTMLElement>;
+  if (typeof element.closest === "function") {
+    return Boolean(
+      element.closest(
+        'button,a[href],summary,[role="button"],[role="menuitem"]',
+      ),
+    );
+  }
+  const tag =
+    typeof element.tagName === "string" ? element.tagName.toLowerCase() : "";
+  return tag === "button" || tag === "a" || tag === "summary";
+}
+
 export function dispatchEditorShortcut(
   event: EditorShortcutEvent,
   handlers: EditorShortcutHandlers,
@@ -96,7 +111,8 @@ export function dispatchEditorShortcut(
   }
 
   if ((event.key === " " || event.code === "Space") && !event.altKey) {
-    if (!handlers.onTogglePlay) return false;
+    if (!handlers.onTogglePlay || isSpaceInteractiveTarget(event.target))
+      return false;
     event.preventDefault();
     handlers.onTogglePlay();
     return true;

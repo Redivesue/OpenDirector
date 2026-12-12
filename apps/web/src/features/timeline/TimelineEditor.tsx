@@ -709,7 +709,12 @@ export function TimelineEditor({
     const trim = clipTrim.current;
     if (trim && trim.pointerId === event.pointerId) {
       moveDrag(event);
-      if (trim.moved && trim.next && trim.next !== trim.origin) {
+      if (
+        trim.moved &&
+        trim.next &&
+        trim.next !== trim.origin &&
+        trim.origin === timelineRef.current
+      ) {
         change(() => trim.next!);
       }
       cancelDrag();
@@ -719,8 +724,9 @@ export function TimelineEditor({
     if (!drag || drag.pointerId !== event.pointerId) return;
     moveDrag(event);
     if (drag.moved) {
-      if (drag.next) change(() => drag.next!);
-      else setError(drag.error);
+      if (drag.next && drag.origin === timelineRef.current)
+        change(() => drag.next!);
+      else if (!drag.next) setError(drag.error);
     } else {
       const segment = timelineSegments(drag.origin).find(
         (item) => item.clip.id === drag.clipId,
@@ -1343,6 +1349,9 @@ export function TimelineEditor({
     );
   };
 
+  const hasActivePointerGesture = () =>
+    Boolean(clipDrag.current || clipTrim.current || gestureActive.current);
+
   const handleShortcutKeyDown = useEditorShortcutKeyDown({
     enabled: !busy,
     onEscape: () => {
@@ -1366,20 +1375,20 @@ export function TimelineEditor({
       return false;
     },
     onTogglePlay: () => {
-      if (!duration) return;
+      if (!duration || hasActivePointerGesture()) return;
       if (positionRef.current >= duration) setPosition(0);
       setPlaying((current) => !current);
     },
     onStepFrame: (delta) => {
-      if (!duration) return;
+      if (!duration || hasActivePointerGesture()) return;
       seek(positionRef.current + delta / timelineRef.current.fps);
     },
     onStepSecond: (delta) => {
-      if (!duration) return;
+      if (!duration || hasActivePointerGesture()) return;
       seek(positionRef.current + delta);
     },
     onJumpBoundary: (direction) => {
-      if (!duration) return;
+      if (!duration || hasActivePointerGesture()) return;
       seek(
         findAdjacentEditBoundary(
           timelineRef.current,
@@ -1389,13 +1398,15 @@ export function TimelineEditor({
       );
     },
     onSplit: () => {
-      if (readOnly || !selected || !editableAtPlayhead) return;
+      if (readOnly || !selected || !editableAtPlayhead || hasActivePointerGesture())
+        return;
       change((current) =>
         splitTimelineClip(current, selected.clip.id, positionRef.current),
       );
     },
     onTrimLeft: () => {
-      if (readOnly || !selected || !editableAtPlayhead) return;
+      if (readOnly || !selected || !editableAtPlayhead || hasActivePointerGesture())
+        return;
       change((current) =>
         trimTimelineClip(
           current,
@@ -1406,7 +1417,8 @@ export function TimelineEditor({
       );
     },
     onTrimRight: () => {
-      if (readOnly || !selected || !editableAtPlayhead) return;
+      if (readOnly || !selected || !editableAtPlayhead || hasActivePointerGesture())
+        return;
       change((current) =>
         trimTimelineClip(
           current,
@@ -1417,7 +1429,7 @@ export function TimelineEditor({
       );
     },
     onDelete: () => {
-      if (readOnly) return;
+      if (readOnly || hasActivePointerGesture()) return;
       if (selectedText) {
         change((current) => removeTimelineText(current, selectedText.id));
         setSelection(null);
@@ -1429,17 +1441,25 @@ export function TimelineEditor({
     onUndo: () => {
       if (readOnly) return;
       if (clipDrag.current || clipTrim.current) cancelDrag();
-      else historyStep("undo");
+      else if (!gestureActive.current) historyStep("undo");
     },
     onRedo: () => {
       if (readOnly) return;
       if (clipDrag.current || clipTrim.current) cancelDrag();
-      else historyStep("redo");
+      else if (!gestureActive.current) historyStep("redo");
     },
-    onZoomIn: () => zoomTo(pixelsPerSecond * 1.5, playheadAnchor()),
-    onZoomOut: () => zoomTo(pixelsPerSecond / 1.5, playheadAnchor()),
-    onZoomFit: () =>
-      zoomTo((viewportWidth - 191) / Math.max(1, duration + 2)),
+    onZoomIn: () => {
+      if (hasActivePointerGesture()) return;
+      zoomTo(pixelsPerSecond * 1.5, playheadAnchor());
+    },
+    onZoomOut: () => {
+      if (hasActivePointerGesture()) return;
+      zoomTo(pixelsPerSecond / 1.5, playheadAnchor());
+    },
+    onZoomFit: () => {
+      if (hasActivePointerGesture()) return;
+      zoomTo((viewportWidth - 191) / Math.max(1, duration + 2));
+    },
   });
 
   const monitor = (
