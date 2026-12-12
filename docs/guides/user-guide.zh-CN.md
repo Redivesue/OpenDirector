@@ -82,7 +82,7 @@ HTTP 400。
 
 在设置的“通用”页中可切换主题、调整去除水印选项。水印设置仅影响后续生成的内容，实际效果取决于模型服务是否支持。
 
-vLLM-Omni 视频连接支持直接输入小数秒，例如 `6.583333`。CLI 可使用 `opendirector video create --duration 6.583333` 并填写其余必需参数。先运行 `opendirector video create --help` 和 `opendirector model list`；`inputRules.fractionalDuration` 表示支持小数秒，各输出规格的时长列表定义允许范围。H3 可能按模型支持的帧数对齐，拼接分段前应核对结果的实际时长。
+vLLM-Omni 视频连接支持直接输入小数秒，例如 `6.583333`。CLI 可使用 `opendirector video create --duration 6.583333` 并填写其余必需参数。先运行 `opendirector video create --help` 和 `opendirector model show MODEL_CONFIG_UUID`；`inputRules.fractionalDuration` 表示支持小数秒，各输出规格的时长列表定义允许范围。H3 可能按模型支持的帧数对齐，拼接分段前应核对结果的实际时长。
 
 自部署的 H3 模型提供四种条件生成方式。接续和关键帧在原版 MiniMax-H3 和使用 FastH3-Omni 请求格式的模型上都可用，另外两种见各条说明：
 

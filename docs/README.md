@@ -29,6 +29,7 @@ This directory is the entry point for the repository's shared documentation. The
 | [H3 conditioning features](development/h3-conditioning-features.md) (中文) | Structure control, latent continuation, masked editing and keyframes for self-hosted H3 models, with measured results | The H3 request shapes or the vLLM-Omni capabilities they rely on change |
 | [Python installation and packaging](development/packaging.md) | Installation, platform wheel builds, and isolated verification | Packaging, resource paths, or build process changes |
 | [Business CLI](guides/cli.md) | Querying, editing, and generating through a terminal or Agent Shell | Commands, authorization, or receipt semantics change |
+| [CLI discovery B1_1](development/cli-discovery-b1-1.md) | Measured discovery regressions, bounded queries and actionable schema examples / 发现退化证据、有界查询与完整示例 | Discovery behavior or comparable evaluation evidence changes |
 | [DeepSeek Harness plugin](../plugins/deepseek-harness/README.md) | Installing the DSH bundle and editing an OpenDirector project from DSH | Plugin setup, tools, or creation workflows change |
 | [Video model capabilities](guides/video-model-capabilities.md) ([中文](guides/video-model-capabilities.zh-CN.md)) | Declaring output specifications supported by a service | Configuration fields or capability integration changes |
 | [OpenDev video services](guides/opendev-video.md) ([中文](guides/opendev-video.zh-CN.md)) | MAGI-2, Seedance and NextLabs local image uploads | Provider setup or reference upload changes |

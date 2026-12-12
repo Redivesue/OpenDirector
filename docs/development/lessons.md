@@ -6,6 +6,12 @@ When implementing or reviewing a change, trace the affected behavior from its en
 
 When work exposes a consequential risk or a recurring problem, add a lesson or update an existing one with the trigger, failure, suggested check, and a verifiable issue, PR, or commit. Add evidence when a problem recurs. Move requirements proven durable in practice into the validation guide, and revise or remove outdated lessons. Do not count distinct defects as repetitions of the same problem, or add a lesson for every routine fix.
 
+## Shorter discovery output can increase the whole conversation
+
+- **Trigger / 触发：** Replacing complete command help with shallow discovery. / 用浅层发现替代完整命令帮助。
+- **Evidence / 证据：** The isolated DeepSeek comparison for [#778](https://github.com/ThinkFlowLab/OpenDirector/issues/778), summarized in [B1_1 rationale](cli-discovery-b1-1.md), completed both tasks but increased uncached input from 59,510 to 97,239 in the B1 sample. Large catalog output and repeated field discovery accounted for observable extra context; neither run lost its whole cache prefix. / 两版均完成任务，但 B1 样本的未缓存输入增加；大目录与重复发现扩大上下文，两版均未出现缓存读取归零。
+- **Check / 检查：** Compare identical tasks, harness configuration, full request history and execution results. Keep useful examples, bound catalog presentation with explicit continuation, and distinguish local offsets from provider cursors. Shorter help alone does not establish an efficiency gain. / 固定任务与运行配置，检查完整请求历史和执行结果；保留可用示例，目录摘要需有明确续查，并区分本地偏移和服务端游标。不能仅凭帮助变短判断效率提升。
+
 ## Passing local tests does not register them in CI
 
 - **Trigger / 触发：** Adding, renaming or deleting Python test modules when CI selects files through shard rules. / CI 通过分片规则选择文件时，新增、重命名或删除 Python 测试模块。

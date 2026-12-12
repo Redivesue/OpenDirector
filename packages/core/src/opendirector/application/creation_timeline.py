@@ -1,13 +1,29 @@
 """Shared resource validation for retained timeline edits and publication."""
 from opendirector.application.creation_assets import CreationAssets
 from opendirector.domain.creation.assets import AssetRef
-from opendirector.domain.creation.editors import TimelineData
+from opendirector.domain.creation.editors import TimelineData, TimelineDocument, timeline_duration
 from opendirector.domain.creation.project import ProjectSnapshot
 from opendirector.domain.creation.validation import ContractError
 from opendirector.media.fonts import FONT_MIMES, inspect_font, require_font_characters
 
 from opendirector.domain.rule_facts import TIMELINE_DURATION_EPSILON, TIMELINE_FONT_TOTAL_BYTES
 from opendirector.domain.timeline_errors import timeline_error_message
+
+
+def timeline_summary(document: TimelineDocument) -> dict:
+    """Project playback positions without changing the retained editing document."""
+    tracks = []
+    for track in document.data.tracks:
+        cursor = 0.0
+        clips = []
+        for clip in track.clips:
+            start = cursor if track.kind == 'visual' else clip.start
+            cursor = start + clip.duration()
+            clips.append(dict(id=clip.id, effectiveStart=start, end=cursor, durationSeconds=clip.duration(),
+                              asset=clip.resource.asset.model_dump(mode='json')))
+        tracks.append(dict(id=track.id, kind=track.kind, clips=clips))
+    return dict(documentId=str(document.id), revision=document.revision,
+                durationSeconds=timeline_duration(document.data), tracks=tracks)
 
 
 def timeline_source_refs(data: TimelineData) -> tuple[AssetRef, ...]:

@@ -37,7 +37,7 @@ from opendirector.domain.creation.assets import (
     ASSET_DOWNLOAD_ENGLISH, ASSET_REVISION_HEADER, AssetDownloadFile, AssetDownloadReceipt,
 )
 from opendirector.domain.creation.commands import COMMAND_MODELS, command_fingerprint, parse_command
-from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, kebab
+from opendirector.domain.creation.contract_messages import CONTRACT_MESSAGES, contract_message, contract_text, kebab
 from opendirector.domain.projects import ProjectError
 from opendirector.domain.timeline_errors import timeline_error, timeline_error_message
 from opendirector.domain.url_import import url_import_error, url_import_message
@@ -48,37 +48,17 @@ from opendirector.ports.files import CHUNK_BYTES, copy_verified_asset
 # from the same process are not charged that start-up again.
 _STARTUP_REPORTED = False
 
-app = typer.Typer(no_args_is_help=True, help="Start OpenDirector and create or edit projects.",
+app = typer.Typer(rich_markup_mode="rich" if sys.stdout.isatty() else None, no_args_is_help=True, help="Start OpenDirector and create or edit projects.",
     epilog="Run opendirector COMMAND --help for subcommands and usage. "
            "Place --project, --url and other global options before the command.")
-GROUP_HELP = {
-    "project": "List, inspect, create, rename, trash or restore projects.",
-    "model": "Inspect available model configurations and input capabilities.",
-    "voice": "List, create or delete voices on a configured speech service.",
-    "asset": "Import or download files and manage registered project assets.",
-    "canvas": "Display, arrange, hide and configure canvas items.",
-    "video": "Create video generation nodes or trim a source video.",
-    "job": "Inspect, wait for, cancel or recover generation jobs.",
-    "receipt": "Inspect persisted receipts for earlier commands or operation IDs.",
-    "artifact": "Register files from the active agent execution directory.",
-    "generation-spec": "Create, edit and restore generation settings and prompts.",
-    "reference": "Add, update, restore or remove generation input references.",
-    "generation": "Submit a configured generation task.",
-    "result": "Select a generated result for adoption.",
-    "editor": "Create and save editable media documents.",
-    "timeline": "Discover resources for editable timelines.",
-    "motion": "Inspect skills, inspect or edit scenes, preview frames and render Web Motion documents.",
-    "pipeline": "Plan, run, pause, resume, cancel and retry canvas Pipelines.",
-    "group": "Save and publish segment run plans.",
-    "history": "Undo or redo reversible project operations.",
-    "creation": "Apply multiple project operations atomically.",
-}
+from opendirector.command_discovery import GROUP_HELP, QUERY_HELP
+
 groups: dict[str, typer.Typer] = {}
 
 
 def group(name: str) -> typer.Typer:
     if name not in groups:
-        groups[name] = typer.Typer(no_args_is_help=True, help=GROUP_HELP[name])
+        groups[name] = typer.Typer(rich_markup_mode="rich" if sys.stdout.isatty() else None, no_args_is_help=True, help=GROUP_HELP[name])
         app.add_typer(groups[name], name=name)
     return groups[name]
 
@@ -98,8 +78,16 @@ def registered_commands():
         options = [" ".join(getattr(parameter, "opts", ()) or ()) or str(parameter.name).upper()
                    for parameter in parameters]
         summary = (command.help or (command.callback.__doc__ if command.callback else "") or "").strip()
+        context = typer.Context(command)
+        usage = [label]
+        for parameter in parameters:
+            if parameter.param_type_name == 'argument':
+                argument = parameter.name.upper() + ('...' if parameter.nargs == -1 else '')
+                usage.append(argument if parameter.required else '[' + argument + ']')
+            elif parameter.required:
+                usage.append(parameter.opts[0] + ' ' + parameter.make_metavar(context))
         return {"command": label, "summary": summary.splitlines()[0] if summary else "",
-                "required": required, "options": options}
+                "required": required, "options": options, "usage": ' '.join(usage)}
 
     entries = []
 
@@ -113,7 +101,7 @@ def registered_commands():
 
     for name, command in get_command(app).commands.items():
         walk(name, command)
-    return [entry for entry in entries if entry["command"] not in HIDDEN_COMMANDS]
+    return [entry for entry in entries if entry["command"].split()[0] not in HIDDEN_COMMANDS]
 
 
 @group("timeline").command("default-font", help="Find the bundled timeline font without opening a project.")
@@ -1800,7 +1788,7 @@ def convert_compatible(ctx: typer.Context,
     emit(task)
 
 
-text_app = typer.Typer(no_args_is_help=True,
+text_app = typer.Typer(rich_markup_mode="rich" if sys.stdout.isatty() else None, no_args_is_help=True,
     help="Create, read, edit and resize UTF-8 Markdown text nodes. Dimensions use canvas coordinate units, independent of zoom.",
     epilog="Text assets are limited to 1 MiB of UTF-8 bytes (manualText also has a 1,048,576-character bound). "
            "Output is JSON; show includes complete source in text. Writes return status, itemId and canvasItems "
@@ -1949,10 +1937,261 @@ def text_resize(ctx: typer.Context, id: Annotated[UUID, typer.Option(help="Text 
     emit(client.execute("canvas.update", dict(itemId=str(id), width=width, height=height), [version]))
 
 
+def cli_copy(en, zh):
+    return zh if os.getenv('OPENDIRECTOR_LANGUAGE', '').lower().startswith('zh') else en
+
+
+def prompt_value(prompt, prompt_file):
+    if (prompt is None) == (prompt_file is None):
+        raise typer.BadParameter(cli_copy('Supply exactly one of --prompt and --prompt-file.', '请在提示词和提示词文件中选择一项。'))
+    return prompt if prompt is not None else prompt_file.read_text(encoding='utf-8-sig')
+
+
+def media_model(client, kind, selector):
+    return select_model([m for m in client.models() if m['kind'] == kind], selector)
+
+
+def voice_records(client, config):
+    args = {'modelConfigId': config['id']}
+    page = client.call('voice_list', args) if client.live else client.request('GET', '/api/voices', params=args)
+    return page['voices']
+
+
+@group('voice').command('find', help=cli_copy('Find compatible voice IDs by name, language or metadata.', '按名称、语言或元数据查找兼容音色。'))
+def voice_find(ctx: typer.Context, model: str = typer.Option(...), search: str = '', limit: int = typer.Option(10, min=1, max=100)):
+    client = ctx.obj
+    client.command = ctx.command_path
+    voices = voice_records(client, media_model(client, 'audio', model))
+    rows = [{k: v.get(k) for k in ('voiceId', 'name', 'metadata')} for v in voices if v.get('compatible')]
+    matches = [v for v in rows if search.casefold() in json.dumps(v, ensure_ascii=False).casefold()]
+    emit({'matched': len(matches), 'voices': matches[:limit]}, compact=True)
+
+
+@group('image').command('create', help=cli_copy('Create a configured image node; submit with receipt next.command.', '创建已配置的图片节点，按回执中的命令提交。'))
+def image_create(ctx: typer.Context, model: str = typer.Option(...), x: float = typer.Option(...), y: float = typer.Option(...),
+                 prompt: str | None = None, prompt_file: Path | None = None, size: str = 'auto',
+                 aspect_ratio: str | None = None, title: str = ''):
+    client = ctx.obj
+    client.command = ctx.command_path
+    config = media_model(client, 'image', model)
+    create_media(client, 'image', config, prompt_value(prompt, prompt_file),
+                 {'size': size, 'aspectRatio': aspect_ratio}, x, y, title)
+
+
+@group('audio').command('create', help=cli_copy('Create speech from text or dub --video with --target-language. Select a voice by exact ID.', '根据文本生成语音，或指定视频和目标语言创建配音。可指定准确音色标识。'))
+def audio_create(ctx: typer.Context, model: str = typer.Option(...), x: float = typer.Option(...), y: float = typer.Option(...),
+                 prompt: str | None = None, prompt_file: Path | None = None, voice: str | None = None,
+                 video: UUID | None = None, target_language: str | None = None, title: str = ''):
+    client = ctx.obj
+    client.command = ctx.command_path
+    config = media_model(client, 'audio', model)
+    if (video is None) != (target_language is None):
+        raise typer.BadParameter(cli_copy('Supply --video and --target-language together.', '请同时指定视频和目标语言。'))
+    params = {'mode': 'unified', 'taskType': 'dubbing', 'targetLanguage': target_language} if video else {'mode': 'tts'}
+    params.update(audio_voice(client, config, voice))
+    create_media(client, 'audio', config, prompt_value(prompt, prompt_file), params, x, y, title, video)
+
+
+def audio_voice(client, config, voice):
+    from opendirector.domain.creation.generation import VoiceSelection
+    if voice is None:
+        return {}
+    found = [v for v in voice_records(client, config) if v['voiceId'] == voice and v.get('compatible')]
+    if len(found) != 1:
+        raise typer.BadParameter(cli_copy('Choose a compatible voice ID with voice find.', '请通过音色查询选择兼容的音色标识。'))
+    selection = {k: found[0][k] for k in VoiceSelection.model_fields if k in found[0]}
+    return dict(voice=voice, voiceSelection=selection)
+
+
+@group('audio').command('configure', help=cli_copy(
+    'Configure an existing audio generation node for TTS. Remove obsolete inputs explicitly with --remove-reference UUID:REV. Submit using next.command.',
+    '将已有音频生成节点配置为 TTS。用 --remove-reference UUID:REV 显式移除旧引用，按 next.command 提交。'))
+def audio_configure(ctx: typer.Context, item: UUID = typer.Option(...), model: str = typer.Option(...),
+                    expect_spec: int = typer.Option(..., min=1), expect_item: int = typer.Option(..., min=1),
+                    prompt: str | None = None, prompt_file: Path | None = None, voice: str | None = None,
+                    remove_reference: list[str] = typer.Option(None), title: str | None = None):
+    client = ctx.obj
+    client.command = ctx.command_path
+    operation = client.operation_id or uuid4()
+    node = client.query('object.get', objectId=str(item), revision=expect_item)
+    if node.get('kind') != 'audio' or node.get('binding', {}).get('role') != 'generation':
+        raise typer.BadParameter(cli_copy('Choose an audio generation node.', '请选择音频生成节点。'))
+    spec_id = node['binding']['objectRef']['id']
+    spec = client.query('object.get', objectId=spec_id, revision=expect_spec)
+    config = media_model(client, 'audio', model)
+    spec.update(modelConfigId=config['id'], prompt=prompt_value(prompt, prompt_file), promptContent=None,
+                parameters=dict(mode='tts', taskType='text2audio', **audio_voice(client, config, voice)))
+    versions = [dict(objectType='generation_spec', id=spec_id, revision=expect_spec),
+                dict(objectType='canvas_item', id=str(item), revision=expect_item)]
+    operations = []
+    for value in remove_reference or []:
+        try:
+            identity, revision = value.split(':')
+            identity, revision = str(UUID(identity)), int(revision)
+            if revision < 1:
+                raise ValueError()
+        except ValueError:
+            raise typer.BadParameter(cli_copy('Use --remove-reference UUID:REV with a positive revision.',
+                                              '移除引用时请指定 UUID:正整数版本。')) from None
+        reference = client.query('object.get', objectId=identity, revision=revision)
+        if reference.get('targetSpecId') != spec_id:
+            raise typer.BadParameter(cli_copy('Reference belongs to another generation node.', '引用属于其他生成节点。'))
+        versions.append(dict(objectType='reference', id=identity, revision=revision))
+        operations.append(dict(type='reference.remove', payload=dict(referenceId=identity)))
+    operations.append(dict(type='generationSpec.update', payload=dict(spec=spec)))
+    if title is not None:
+        operations.append(dict(type='canvas.update', payload=dict(itemId=str(item), title=title)))
+    receipt = client.execute('creation.batch', dict(operations=operations), versions, identity=operation)
+    changed = {value['objectType']: value for value in receipt['changed']}
+    emit(configured_generation_receipt(receipt, operation, str(client.project), spec_id, str(item),
+         changed.get('generation_spec', {}).get('revision', expect_spec),
+         changed.get('canvas_item', {}).get('revision', expect_item)))
+
+
+def create_media(client, kind, config, prompt, parameters, x, y, title, source=None):
+    project = str(client.project or client.snapshot()['project']['id'])
+    operation = client.operation_id or uuid4()
+    refs = []
+    if source:
+        refs.append(dict(id=str(uuid5(operation, 'reference-0')), projectId=project, targetSpecId=str(uuid5(operation, 'spec')),
+                         role='reference', order=0, binding='follow_current', source={'id': str(source)}))
+    create_generation_node(client, operation, project, kind, config, prompt, parameters, x, y, refs, title)
+
+
+def typed_snapshot(client):
+    from opendirector.domain.creation.project import ProjectSnapshot
+    return ProjectSnapshot.model_validate(client.snapshot())
+
+
+def source_item(snapshot, identity):
+    found = next((item for item in snapshot.canvasItems if item.id == identity), None)
+    if found is None:
+        raise typer.BadParameter(cli_copy('Unknown canvas item', '未知画布节点') + ' ' + str(identity))
+    return found
+
+
+def selected_asset(snapshot, item):
+    from opendirector.application.creation_canvas import current_asset
+    asset = current_asset(snapshot, item)
+    if asset is None:
+        raise typer.BadParameter(cli_copy('No current asset for item', '节点没有可用素材') + ' ' + str(item.id))
+    return asset
+
+
+def reference_target(snapshot, identity):
+    item = source_item(snapshot, identity)
+    if item.binding.role != 'generation':
+        raise typer.BadParameter(cli_copy('Expected a generation node.', '请选择生成节点。'))
+    return item.binding.objectRef.id
+
+
+@group('ref').command('list', help=cli_copy('List references for a target generation node.', '查看生成节点的引用。'))
+def ref_list(ctx: typer.Context, target: UUID):
+    client = ctx.obj
+    client.command = ctx.command_path
+    snapshot = typed_snapshot(client)
+    spec = reference_target(snapshot, target)
+    emit([r.model_dump(mode='json') for r in snapshot.references if r.targetSpecId == spec], compact=True)
+
+
+@group('ref').command('add', help=cli_copy('Add a follow or pinned reference at the observed target spec revision.', '按已读配置版本添加跟随或固定引用。'))
+def ref_add(ctx: typer.Context, target: UUID, source: UUID, expect: int = typer.Option(..., min=1),
+            role: str = 'reference', pin: bool = False, order: int = typer.Option(0, min=0)):
+    from opendirector.application.creation_canvas import asset_ref
+    client = ctx.obj
+    client.command = ctx.command_path
+    snapshot = typed_snapshot(client)
+    spec = reference_target(snapshot, target)
+    item = source_item(snapshot, source)
+    operation = client.operation_id or uuid4()
+    ref = dict(id=str(uuid5(operation, 'reference')), projectId=str(snapshot.project.id), targetSpecId=str(spec),
+               role=role, order=order, binding='follow_current', source={'id': str(source)})
+    if pin:
+        ref.update(binding='pinned', source=asset_ref(selected_asset(snapshot, item)).model_dump(mode='json'),
+                   sourceVersion=dict(objectType='canvas_item', id=str(source), revision=item.revision))
+    emit(client.execute('reference.add', {'reference': ref},
+                        [dict(objectType='generation_spec', id=str(spec), revision=expect)], identity=operation))
+
+
+@group('timeline').command('assemble', help=cli_copy('Create an editable timeline from current --video and --audio canvas items.', '用视频与音频节点的当前素材创建可编辑时间线。'))
+def timeline_assemble(ctx: typer.Context, video: UUID = typer.Option(...), audio: UUID = typer.Option(...),
+                      x: float = typer.Option(...), y: float = typer.Option(...), title: str = '',
+                      audio_start: float = typer.Option(0, min=0), fps: int = typer.Option(24, min=1)):
+    from opendirector.application.creation_canvas import asset_ref
+    client = ctx.obj
+    client.command = ctx.command_path
+    snapshot = typed_snapshot(client)
+    operation = client.operation_id or uuid4()
+    tracks, imported, connections = [], [], []
+    data = dict(fps=fps, tracks=tracks, importedAssets=imported)
+    for media, identity in [('video', video), ('audio', audio)]:
+        item = source_item(snapshot, identity)
+        asset = selected_asset(snapshot, item)
+        if asset.kind != media or not asset.metadata.durationSeconds:
+            raise typer.BadParameter(cli_copy('Expected timed media of kind', '需要有时长的素材，类型为') + ' ' + media)
+        if media == 'video':
+            data.update(width=asset.metadata.width, height=asset.metadata.height)
+        ref = asset_ref(asset).model_dump(mode='json')
+        resource = dict(title=item.title, asset=ref, durationSeconds=asset.metadata.durationSeconds)
+        imported.append(resource)
+        clip = dict(id=media, resource=resource, inPoint=0, outPoint=asset.metadata.durationSeconds)
+        if media == 'audio':
+            clip['start'] = audio_start
+        tracks.append(dict(id=media, kind='visual' if media == 'video' else 'audio', title=item.title, clips=[clip]))
+        connections.append(dict(id=str(uuid5(operation, 'source:'+media)), sourceId=str(identity), slotId=media, asset=ref))
+    doc = dict(id=str(uuid5(operation, 'document')), projectId=str(snapshot.project.id), kind='timeline',
+               inputConnections=connections, data=data)
+    receipt = client.execute('timeline.create', dict(document=doc, itemId=str(uuid5(operation, 'item')), title=title,
+                                                    position=dict(x=x, y=y)), identity=operation)
+    emit(timeline_receipt(client, receipt))
+
+
+def timeline_receipt(client, receipt, *, document=None, revision=None):
+    version = next((value for value in receipt['changed'] if value['objectType'] == 'editor_document'),
+                   dict(id=str(document), revision=revision))
+    try:
+        document = client.query('object.get', objectId=version['id'], revision=version['revision'])
+        return {**receipt, 'timeline': timeline_observation(document)}
+    except (ProjectError, OSError, httpx.HTTPError) as error:
+        return {**receipt, 'timelineReadError': str(error)}
+
+
+def timeline_observation(document):
+    from opendirector.application.creation_timeline import timeline_summary
+    from opendirector.domain.creation.editors import TimelineDocument
+    summary = timeline_summary(TimelineDocument.model_validate(document))
+    return {**summary, 'placementGuidance': cli_copy(
+        'Visual clip starts are derived from order; stored start=null is valid. Read effectiveStart for playback placement. Audio starts are explicit.',
+        '画面片段按顺序排列，存储的 start=null 为有效值。播放起点请看 effectiveStart，音频起点为显式值。')}
+
+
+@group('timeline').command('inspect', help=cli_copy(
+    'Read effective clip starts, durations, asset versions and document revision without editing.',
+    '只读查询片段的实际起点、时长、素材版本和文档版本。'))
+def timeline_inspect(ctx: typer.Context, document: UUID = typer.Option(...)):
+    ctx.obj.command = ctx.command_path
+    emit(timeline_observation(ctx.obj.query('object.get', objectId=str(document))))
+
+
+@group('timeline').command('set-audio-start', help=cli_copy('Move an audio clip in an editable timeline at its observed document revision.', '按已读文档版本移动时间线音频片段。'))
+def timeline_set_audio_start(ctx: typer.Context, document: UUID = typer.Option(...), clip: str = typer.Option(...),
+                             start: float = typer.Option(..., min=0), expect: int = typer.Option(..., min=1)):
+    client = ctx.obj
+    client.command = ctx.command_path
+    doc = next((d for d in client.snapshot()['editorDocuments'] if d['id'] == str(document) and d['kind']=='timeline'), None)
+    matches = [c for t in doc['data']['tracks'] if t['kind']=='audio' for c in t['clips'] if c['id']==clip] if doc else []
+    if len(matches) != 1:
+        raise typer.BadParameter(cli_copy('Unknown audio clip.', '找不到音频片段。'))
+    matches[0]['start'] = start
+    receipt = client.execute('editor.save', {'document': doc}, [dict(objectType='editor_document', id=str(document), revision=expect)])
+    emit(timeline_receipt(client, receipt, document=document, revision=expect))
+
+
 @group("video").command("create", help="Create a visible, editable video generation node with its input references.")
-def video_create(ctx: typer.Context,
+def video_create(ctx: typer.Context, *,
                  model: Annotated[str, typer.Option(help="Video model configuration UUID or unique exact model name from opendirector model list.")],
-                 prompt: Annotated[str, typer.Option(help="Video generation prompt.")],
+                 prompt: Annotated[str | None, typer.Option(help="Video generation prompt.")] = None,
+                 prompt_file: Path | None = None, title: str = "",
                  duration: Annotated[float, typer.Option(min=0, help="Video duration in seconds, e.g. 6.583333. Fractional values require model inputRules.fractionalDuration; inspect model list for supported ranges. Native H3 accepts 4-15 seconds and aligns frames upward to 17k+5 at 24 fps (15 seconds becomes 362 frames).")],
                  x: Annotated[float, typer.Option(help="Canvas X coordinate. Choose using the current item positions and sizes.")],
                  y: Annotated[float, typer.Option(help="Canvas Y coordinate. Choose using the current item positions and sizes.")],
@@ -1967,6 +2206,7 @@ def video_create(ctx: typer.Context,
     client = ctx.obj
     client.command = ctx.command_path
     config = select_model([value for value in client.models() if value["kind"] == "video"], model)
+    prompt = prompt_value(prompt, prompt_file)
     frames = [(item, role) for item, role in ((first_frame, "first_frame"), (last_frame, "last_frame")) if item]
     if frames and (reference_item or keyframe or video_operation):
         raise ProjectError("Choose frame slots or reference items for the selected video mode.")
@@ -2022,26 +2262,35 @@ def video_create(ctx: typer.Context,
         parameters["outputFormat"] = output_format
     if return_last_frame:
         parameters["returnLastFrame"] = True
+    create_generation_node(client, operation, project_id, "video", config, prompt, parameters, x, y, references, title)
+
+
+def create_generation_node(client, operation, project_id, kind, config, prompt, parameters, x, y, references, title):
+    spec_id, item_id = str(uuid5(operation, "spec")), str(uuid5(operation, "item"))
     receipt = client.execute("canvas.createGeneration", {
-        "spec": {"id": spec_id, "projectId": project_id, "kind": "video", "purpose": "generation",
+        "spec": {"id": spec_id, "projectId": project_id, "kind": kind, "purpose": "generation",
                  "modelConfigId": config["id"], "prompt": prompt,
                  "parameters": parameters},
-        "item": {"id": item_id, "projectId": project_id, "kind": "video",
-                 "position": {"x": x, "y": y},
+        "item": {"id": item_id, "projectId": project_id, "kind": kind,
+                 "title": title, "position": {"x": x, "y": y},
                  "binding": {"role": "generation", "objectRef": {"id": spec_id}}},
         "references": references,
     }, identity=operation)
     changed = {item["objectType"]: item for item in receipt["changed"]}
     spec_revision = changed["generation_spec"]["revision"]
     item_revision = changed["canvas_item"]["revision"]
+    emit(configured_generation_receipt(receipt, operation, project_id, spec_id, item_id, spec_revision, item_revision))
+
+
+def configured_generation_receipt(receipt, operation, project_id, spec_id, item_id, spec_revision, item_revision):
     submit = ["opendirector", "--project", project_id, "--operation-id", str(uuid5(operation, "submit")), "generation", "submit",
               "--spec-id", spec_id, "--expected-spec-revision", str(spec_revision),
               "--origin-item-id", item_id,
               "--expected-version", f"generation_spec:{spec_id}:{spec_revision}",
               "--expected-version", f"canvas_item:{item_id}:{item_revision}"]
-    emit({**receipt, "specId": spec_id, "itemId": item_id,
-          "next": {"description": "Submit this configured video generation.",
-                   "command": shlex.join(submit)}})
+    return {**receipt, "specId": spec_id, "itemId": item_id,
+          "next": {"description": cli_copy("Submit this configured generation.", "提交此生成配置。"),
+                   "command": shlex.join(submit)}}
 
 
 @group("job").command("show", help="Read job status once. Use job wait to wait for completion.")
@@ -2104,15 +2353,22 @@ def receipt_show(ctx: typer.Context,
          else client.request("GET", client.path(f"/receipts/{operation_id}")))
 
 
-@app.command("capabilities", help="List every business command with its required fields; one call replaces per-command --help discovery.")
-def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only names, summaries and required fields.")] = False):
+@app.command("capabilities", help="Discover business commands by group; omit the group to list all commands.")
+def capabilities(
+    group_name: Annotated[str | None, typer.Argument(help="Command group, or query.")] = None,
+    compact: Annotated[bool, typer.Option("--compact", help="Compact legacy JSON output.")] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable JSON output.")] = False,
+):
+    if group_name is not None and group_name not in {*GROUP_HELP, "query"}:
+        raise ProjectError(contract_text('discovery_group_invalid', group=group_name,
+            groups=', '.join([*GROUP_HELP, 'query'])), code='discovery_group_invalid')
     from typing import get_args
     from opendirector.domain.creation.commands import Query as QueryModel
     commands = []
     for kind, model in COMMAND_MODELS.items():
-        if kind not in COMMANDS:
-            continue
         namespace, action = kind.split(".", 1)
+        if kind not in COMMANDS or (group_name is not None and kebab(namespace) != group_name):
+            continue
         schema = model.model_fields["payload"].annotation.model_json_schema()
         branches = schema.get("anyOf") or schema.get("oneOf")
         entry = {"command": f"{kebab(namespace)} {kebab(action)}", "type": kind,
@@ -2130,15 +2386,37 @@ def capabilities(compact: Annotated[bool, typer.Option("--compact", help="Only n
         commands.append(entry)
     known = {entry["command"] for entry in commands}
     for command in registered_commands():
-        if command["command"] not in known:
+        existing = next((entry for entry in commands if entry['command'] == command['command']), None)
+        if existing is not None:
+            existing['usage'] = command['usage']
+        if command["command"] not in known and (group_name is None or command["command"].split()[0] == group_name):
             entry = {"command": command["command"], "summary": command["summary"],
-                     "required": command["required"]}
+                     "required": command["required"], "usage": command['usage']}
             if not compact:
                 entry["options"] = command["options"]
             commands.append(entry)
     commands.sort(key=lambda entry: entry["command"])
     queries = sorted({type_name for model in get_args(get_args(QueryModel)[0])
                       for type_name in getattr(model.model_fields["type"].annotation, "__args__", ())})
+    if not (compact or json_output):
+        for name in ([group_name] if group_name else [*GROUP_HELP, "query"]):
+            entries = [entry for entry in commands if entry["command"].split()[0] == name]
+            if not entries:
+                continue
+            typer.echo(f"# {name} — {GROUP_HELP.get(name, QUERY_HELP)}")
+            for entry in entries:
+                typer.echo(f"{entry['command']} — {entry['summary']}")
+                required = entry['required']
+                details = {key: value for key, value in {
+                    'required': required,
+                    'optional': [field for field in entry.get('fields', []) if field not in required],
+                    'options': entry.get('options'), 'versions': entry.get('expectedVersions'),
+                    'variants': entry.get('branches'), 'usage': entry.get('usage'),
+                }.items() if value}
+                typer.echo(json.dumps(details, ensure_ascii=False, separators=(',', ':')))
+            if name == 'query':
+                typer.echo(json.dumps({'types': queries}, separators=(',', ':')))
+        return
     emit({"commands": commands, "queries": queries,
           "wait": "opendirector job wait --all",
           "next": "Accepted receipts return ready-to-run next commands with current revisions."})
@@ -2212,10 +2490,18 @@ def register_command(kind, model):
         parameters.append(inspect.Parameter("turn_reference", inspect.Parameter.KEYWORD_ONLY, default=None,
             annotation=Annotated[UUID | None, typer.Option(help="Chat reference ID of the video source. Use this or supply the source item ID and AssetRef.")]))
 
-    def execute(ctx, file=None, expected_version=None, help_field=None, turn_reference=None, **values):
+    parameters.append(inspect.Parameter("help_field_json", inspect.Parameter.KEYWORD_ONLY, default=False,
+        annotation=Annotated[bool, typer.Option(help="Render --help-field as JSON.")]))
+
+    def execute(ctx, file=None, expected_version=None, help_field=None, help_field_json=False, turn_reference=None, **values):
         ctx.obj.command = ctx.command_path
         if help_field is not None:
-            emit(command_help(model.model_json_schema(), help_field, ctx.obj.project or UUID(int=0)))
+            details = command_help(model.model_json_schema(), help_field, ctx.obj.project or UUID(int=0))
+            if help_field_json:
+                emit(details, compact=True)
+            else:
+                from opendirector.command_discovery import field_lines
+                typer.echo("\n".join(field_lines(details)))
             return
         body = read_file(file) if file else {"payload": {}}
         if body.get("type", kind) != kind:

@@ -806,7 +806,7 @@ def test_capabilities_names_commands_that_have_no_command_model(help_color):
     assert listed["video structure-reference-task"]["required"] == ["task_id"]
     assert set(listed["video blockout"]["required"]) == {"asset_id", "operation_id"}
     assert listed["video blockout-task"]["required"] == ["task_id"]
-    result = CliRunner().invoke(cli.app, ["capabilities"])
+    result = CliRunner().invoke(cli.app, ["capabilities", "--json"])
     assert result.exit_code == 0, result.output
     detailed = {entry["command"]: entry for entry in json.loads(result.output)["commands"]}
     query_options = {option.split()[-1] for option in detailed["query"]["options"]}
@@ -1009,7 +1009,7 @@ print(json.dumps({
     assert '"type": "editor.save"' in rendered
     assert '"expectedVersions"' in rendered
 
-    branch_help = runner.invoke(cli.app, ["editor", "save", "--help-field", "payload.document@timeline"])
+    branch_help = runner.invoke(cli.app, ["editor", "save", "--help-field", "payload.document@timeline", "--help-field-json"])
     assert branch_help.exit_code == 0, branch_help.output
     branch = json.loads(branch_help.output)
     assert branch["path"] == "payload.document@timeline"
@@ -1174,3 +1174,208 @@ def test_cli_main_preserves_http_duplicate_project_id_command_conflict_message(t
     assert exited.value.code == 1
     payload = json.loads(capsys.readouterr().out)
     assert payload == {"error": "This project ID is already in use.", "code": "command_conflict"}
+
+
+def test_layered_discovery_is_complete_scoped_and_actionable():
+    from opendirector.command_discovery import GROUP_HELP, GROUP_INDEX
+    from opendirector.agent.tools import CLI_DISCOVERY_RULE
+    runner = CliRunner()
+    full = runner.invoke(cli.app, ['capabilities'])
+    assert full.exit_code == 0
+    assert 'migration detect' not in full.output and 'migration run' not in full.output
+    for group in [*GROUP_HELP, 'query']:
+        scoped = runner.invoke(cli.app, ['capabilities', group])
+        assert scoped.exit_code == 0, scoped.output
+        assert scoped.output in full.output
+        machine = runner.invoke(cli.app, ['capabilities', group, '--json'])
+        assert machine.exit_code == 0
+        assert all(x['command'].split()[0] == group for x in json.loads(machine.output)['commands'])
+    assert GROUP_INDEX in CLI_DISCOVERY_RULE
+    assert 'capabilities <group>' in CLI_DISCOVERY_RULE
+    assert runner.invoke(cli.app, ['capabilities', 'canvsa']).exit_code != 0
+    submit = runner.invoke(cli.app, ['capabilities', 'generation']).output
+    assert 'generation_spec' in submit and 'canvas_item' in submit
+
+
+def test_field_help_preserves_branch_paths_and_schema_json():
+    runner = CliRunner()
+    shallow = runner.invoke(cli.app, ['canvas', 'create-generation', '--help-field', 'payload'])
+    assert shallow.exit_code == 0
+    assert 'payload.spec@image' in shallow.output
+    assert 'payload.spec@image.parameters' not in shallow.output
+    nested = runner.invoke(cli.app, ['canvas', 'create-generation', '--help-field', 'payload.spec@image'])
+    assert nested.exit_code == 0 and 'payload.spec@image.parameters' in nested.output
+    machine = runner.invoke(cli.app, ['canvas', 'create-generation', '--help-field', 'payload', '--help-field-json'])
+    assert machine.exit_code == 0 and 'spec' in json.loads(machine.output)['required']
+    bad = runner.invoke(cli.app, ['canvas', 'create-generation', '--help-field', 'payload.no_such_field'])
+    assert bad.exit_code != 0
+
+
+def test_non_tty_help_has_no_rich_frames_or_padding():
+    for args in [['--help'], ['canvas', '--help'], ['canvas', 'create-generation', '--help']]:
+        result = CliRunner().invoke(cli.app, args)
+        assert result.exit_code == 0, result.output
+        assert not any(x in result.output for x in '╭╰│')
+        assert all(line == line.rstrip() for line in result.output.splitlines())
+
+
+def test_timeline_assemble_replay_and_edit_conflict(tmp_path, monkeypatch):
+    """Resolve two real assets, then move just the audio clip with an observed revision."""
+    from io import BytesIO
+    import wave
+    from test_creation_timeline_render import clip
+
+    app = create_app(LocalProjects(tmp_path))
+    monkeypatch.setattr(cli.httpx, 'Client', lambda **kwargs: TestClient(app, headers=kwargs.get('headers', {})))
+    runner = CliRunner()
+    project = str(uuid4())
+
+    def invoke(*arguments):
+        result = runner.invoke(cli.app, ['--project', project, *arguments])
+        assert result.exit_code == 0, result.exception or result.output
+        return json.loads(result.output)
+
+    invoke('project', 'create', '--name', 'Assemble')
+    pcm = BytesIO()
+    with wave.open(pcm, 'wb') as recording:
+        recording.setparams((1, 2, 8000, 0, 'NONE', ''))
+        recording.writeframes(bytes(16000))
+    nodes = {}
+    for kind, filename, content in [('audio', 'sample.wav', pcm.getvalue()), ('video', 'sample.mp4', clip(1))]:
+        path = tmp_path / filename
+        path.write_bytes(content)
+        receipt = invoke('asset', 'import', str(path), '--kind', kind)
+        asset = next(change['id'] for change in receipt['changed'] if change['objectType'] == 'asset')
+        nodes[kind] = invoke('canvas', 'add-material', '--asset', asset, '--x', '0', '--y', '0')['canvasItems'][0]['id']
+    create = ['--operation-id', str(uuid4()), 'timeline', 'assemble', '--audio', nodes['audio'],
+              '--video', nodes['video'], '--x', '600', '--y', '0']
+    first = invoke(*create)
+    assert first['timeline']['tracks'][0]['clips'][0]['effectiveStart'] == 0
+    assert first['timeline']['tracks'][1]['clips'][0]['effectiveStart'] == 0
+    assert 'start=null' in first['timeline']['placementGuidance']
+    assert invoke(*create)['commandId'] == first['commandId']
+    [doc] = invoke('project', 'show')['editorDocuments']
+    assert doc['data']['tracks'][0]['clips'][0]['start'] is None
+    inspected = invoke('timeline', 'inspect', '--document', doc['id'])
+    assert inspected == first['timeline']
+    edit = ['timeline', 'set-audio-start', '--document', doc['id'], '--clip', 'audio', '--expect', str(doc['revision'])]
+    unchanged = invoke(*edit, '--start', '0')
+    assert unchanged['timeline']['revision'] == doc['revision']
+    moved = invoke(*edit, '--start', '1')
+    assert moved['status'] == 'applied'
+    assert moved['timeline']['tracks'][1]['clips'][0]['effectiveStart'] == 1
+    stale = runner.invoke(cli.app, ['--project', project, *edit, '--start', '2'])
+    assert stale.exit_code != 0
+    [saved] = invoke('project', 'show')['editorDocuments']
+    assert saved['data']['tracks'][1]['clips'][0]['start'] == 1
+    assert saved['data']['tracks'][0] == doc['data']['tracks'][0]
+    assert {c['sourceId'] for c in saved['inputConnections']} == set(nodes.values())
+    # A second visual clip starts after the speed-adjusted first clip.
+    visual = saved['data']['tracks'][0]
+    visual['clips'][0]['speed'] = 2
+    visual['clips'].append({**visual['clips'][0], 'id': 'second-video', 'speed': 1})
+    invoke('editor', 'save', '--document', json.dumps(saved), '--expected-version',
+           f'editor_document:{saved["id"]}:{saved["revision"]}')
+    before_inspect = invoke('project', 'show')
+    summary = invoke('timeline', 'inspect', '--document', saved['id'])
+    clips = summary['tracks'][0]['clips']
+    assert clips[1]['effectiveStart'] == clips[0]['durationSeconds']
+    assert clips[1]['durationSeconds'] == 2 * clips[0]['durationSeconds']
+    assert summary['tracks'][1]['clips'][0]['effectiveStart'] == 1
+    assert invoke('project', 'show') == before_inspect
+
+
+@pytest.mark.parametrize('language', ['en-US', 'zh-CN'])
+def test_audio_configure_preserves_node_and_replays_atomic_reference_removal(tmp_path, monkeypatch, language):
+    monkeypatch.setenv('OPENDIRECTOR_LANGUAGE', language)
+    api = create_app(LocalProjects(tmp_path))
+    monkeypatch.setattr(cli.httpx, 'Client', lambda **kwargs: TestClient(api, headers=kwargs.get('headers', {})))
+    runner = CliRunner()
+    project = str(uuid4())
+    model = ModelConfigs(tmp_path).save('audio', 'http://voice.test/v1', 'speech-2.8-hd', '',
+                                       connection_type='self_hosted', protocol='openai', auth_mode='none')['id']
+    voice = dict(voiceId='test-voice', connectionId='test-connection', name='Test voice',
+                 source='builtin', hasReferenceAudio=False, compatible=True)
+    monkeypatch.setattr(VoiceLibrary, 'list', lambda *args, **kwargs: {'voices': [voice]})
+
+    def invoke(*arguments):
+        result = runner.invoke(cli.app, ['--project', project, *arguments])
+        assert result.exit_code == 0, result.exception or result.output
+        return json.loads(result.output)
+
+    invoke('project', 'create', '--name', 'Reuse audio')
+    nodes = [invoke('audio', 'create', '--model', model, '--prompt', 'Original', '--x', str(x), '--y', '80')
+             for x in [10, 400]]
+    target, source = nodes
+    reference = invoke('ref', 'add', target['itemId'], source['itemId'], '--expect', '1')['changed'][0]
+    before = invoke('project', 'show')
+    configure = ['--operation-id', str(uuid4()), 'audio', 'configure', '--item', target['itemId'],
+                 '--model', 'speech-2.8-hd', '--expect-spec', '1', '--expect-item', '1',
+                 '--prompt', 'New narration', '--voice', 'test-voice', '--title', 'Narration',
+                 '--remove-reference', reference['id'] + ':' + str(reference['revision'])]
+    first = invoke(*configure)
+    assert invoke(*configure)['commandId'] == first['commandId']
+    after = invoke('project', 'show')
+    assert len(after['canvasItems']) == len(before['canvasItems']) == 2
+    assert not after['jobs'] and not after['results']
+    assert after['canvasItems'][0]['id'] == before['canvasItems'][0]['id']
+    assert after['canvasItems'][0]['position'] == before['canvasItems'][0]['position']
+    assert after['canvasItems'][0]['title'] == 'Narration'
+    assert after['references'][0]['active'] is False
+    spec = after['generationSpecs'][0]
+    assert spec['prompt'] == 'New narration'
+    assert spec['parameters']['voiceSelection']['connectionId'] == 'test-connection'
+    from opendirector.domain.creation.generation import AudioParameters
+    assert AudioParameters.model_validate(spec['parameters']).taskType == 'text2audio'
+    assert '--expected-spec-revision 2' in first['next']['command']
+    assert f'canvas_item:{target["itemId"]}:2' in first['next']['command']
+    assert ('提交' if language == 'zh-CN' else 'Submit') in first['next']['description']
+
+    # The same operation cannot be replayed with changed content.
+    changed = list(configure)
+    changed[changed.index('New narration')] = 'Different narration'
+    assert runner.invoke(cli.app, ['--project', project, *changed]).exit_code != 0
+    assert invoke('project', 'show') == after
+
+    # Stale revisions reject the whole batch, including the title change.
+    configure[1] = str(uuid4())
+    assert runner.invoke(cli.app, ['--project', project, *configure]).exit_code != 0
+    assert invoke('project', 'show') == after
+
+    # Another node cannot remove this node's reference.
+    wrong_target = list(configure)
+    wrong_target[wrong_target.index(target['itemId'])] = source['itemId']
+    assert runner.invoke(cli.app, ['--project', project, *wrong_target]).exit_code != 0
+    assert invoke('project', 'show') == after
+
+    # A plain TTS reconfiguration needs neither a reference nor an explicit voice.
+    prompt = tmp_path / 'narration.txt'
+    prompt.write_text('Second narration', encoding='utf-8')
+    plain = invoke('audio', 'configure', '--item', source['itemId'], '--model', model,
+                   '--expect-spec', '1', '--expect-item', '1', '--prompt-file', str(prompt))
+    assert plain['itemId'] == source['itemId']
+    state = invoke('project', 'show')
+    assert state['generationSpecs'][1]['prompt'] == 'Second narration'
+    assert state['canvasItems'][1] == after['canvasItems'][1]
+    assert not state['jobs']
+    invalid_voice = runner.invoke(cli.app, ['--project', project, 'audio', 'configure', '--item', source['itemId'],
+        '--model', model, '--expect-spec', '2', '--expect-item', '1', '--prompt', 'Invalid', '--voice', 'missing'])
+    assert invalid_voice.exit_code != 0
+    assert invoke('project', 'show') == state
+    invoke('canvas', 'update', '--item-id', source['itemId'], '--locked', 'true',
+           '--expected-version', f'canvas_item:{source["itemId"]}:1')
+    locked = invoke('project', 'show')
+    rejected = runner.invoke(cli.app, ['--project', project, 'audio', 'configure', '--item', source['itemId'],
+        '--model', model, '--expect-spec', '2', '--expect-item', '2', '--prompt', 'Locked', '--title', 'Locked'])
+    assert rejected.exit_code != 0
+    assert invoke('project', 'show') == locked
+
+
+def test_discovery_usage_distinguishes_arguments_from_options():
+    runner = CliRunner()
+    query = json.loads(runner.invoke(cli.app, ['capabilities', 'query', '--json']).output)['commands'][0]
+    assert query['usage'] == 'query KIND'
+    refs = json.loads(runner.invoke(cli.app, ['capabilities', 'ref', '--json']).output)['commands']
+    assert next(entry for entry in refs if entry['command'] == 'ref list')['usage'] == 'ref list TARGET'
+    audio = runner.invoke(cli.app, ['capabilities', 'audio']).output
+    assert '--expect-spec <int range>' in audio and '--expect-item <int range>' in audio

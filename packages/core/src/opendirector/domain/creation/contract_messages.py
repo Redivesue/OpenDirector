@@ -3,6 +3,10 @@ import re
 from pydantic_core import PydanticCustomError
 
 CONTRACT_MESSAGES = {
+    'discovery_group_invalid': (
+        '未知命令组 {group}。可用命令组：{groups}。',
+        'Unknown command group {group}. Available groups: {groups}.',
+    ),
     'motion_source_limit': (
         '动效 {section} 超过 {limit} 字符上限（当前 {size} 字符）。请缩短内容。',
         'Motion {section} exceeds the {limit} character limit ({size} characters). Shorten the source.',
