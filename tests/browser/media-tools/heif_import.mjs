@@ -236,6 +236,7 @@ try {
   await (await reveal(timelineId)).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open editor", exact: true }).click();
   await page.locator(".cw-timeline-dialog").waitFor();
+  await page.getByRole("button", { name: "More exports", exact: true }).click();
   const [timelineDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "XML + media ZIP", exact: true }).click(),

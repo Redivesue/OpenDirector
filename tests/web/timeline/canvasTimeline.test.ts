@@ -8,6 +8,9 @@ import {
   moveTimelineClip,
   placeTimelineClip,
   addAudioTrack,
+  findAdjacentEditBoundary,
+  resizeTimelineClipEdge,
+  snapTimelineTime,
   splitTimelineClip,
   timelineDuration,
   timelineSegments,
@@ -212,4 +215,114 @@ test("playhead trims ripple visual tracks and reject boundaries; exported local 
     () => importTimeline('{"format":"original-ticks"}'),
     /本地编辑器/,
   );
+});
+
+test("edge resizing trims and extends video, image, and audio clips within source and neighbor bounds", () => {
+  const base = sequence();
+  const image = base.tracks[0]!.clips[0]!;
+  const video = base.tracks[0]!.clips[1]!;
+
+  const trimmedStart = resizeTimelineClipEdge(base, video.id, "start", 6);
+  assert.equal(trimmedStart.tracks[0]!.clips[1]!.inPoint, 6);
+  assert.equal(trimmedStart.tracks[0]!.clips[1]!.outPoint, 14);
+  assert.equal(timelineDuration(trimmedStart), 9);
+
+  const extendedStart = resizeTimelineClipEdge(
+    trimmedStart,
+    video.id,
+    "start",
+    0,
+  );
+  assert.equal(extendedStart.tracks[0]!.clips[1]!.inPoint, 0);
+  assert.equal(timelineDuration(extendedStart), 12);
+
+  const extendedEnd = resizeTimelineClipEdge(base, video.id, "end", 99);
+  assert.equal(extendedEnd.tracks[0]!.clips[1]!.outPoint, 20);
+
+  const longerImage = resizeTimelineClipEdge(base, image.id, "end", 7.5);
+  assert.equal(longerImage.tracks[0]!.clips[0]!.outPoint, 7.5);
+  const minImage = resizeTimelineClipEdge(base, image.id, "end", 0);
+  assert.ok(minImage.tracks[0]!.clips[0]!.outPoint > 0);
+  assert.ok(minImage.tracks[0]!.clips[0]!.outPoint <= 1 / 30 + 1e-6);
+
+  let withAudio = addTimelineClip(base, {
+    id: "a1",
+    title: "a1",
+    kind: "audio",
+    durationSeconds: 3,
+  });
+  withAudio = addTimelineClip(withAudio, {
+    id: "a2",
+    title: "a2",
+    kind: "audio",
+    durationSeconds: 12,
+  });
+  const a2 = withAudio.tracks[1]!.clips[1]!;
+  withAudio = updateTimelineClip(withAudio, a2.id, {
+    start: 5,
+    inPoint: 2,
+    outPoint: 10,
+    speed: 2,
+  });
+  const audioExtendedLeft = resizeTimelineClipEdge(
+    withAudio,
+    a2.id,
+    "start",
+    2,
+  );
+  assert.equal(audioExtendedLeft.tracks[1]!.clips[1]!.start, 4);
+  assert.equal(audioExtendedLeft.tracks[1]!.clips[1]!.inPoint, 0);
+
+  const a1 = withAudio.tracks[1]!.clips[0]!;
+  const a1Clamped = resizeTimelineClipEdge(withAudio, a1.id, "end", 10);
+  assert.equal(a1Clamped.tracks[1]!.clips[0]!.outPoint, 3);
+});
+
+test("findAdjacentEditBoundary jumps cleanly across clips and text overlays", () => {
+  const base = sequence();
+  const withText = {
+    ...base,
+    overlays: [
+      {
+        id: "t1",
+        text: "Hello",
+        start: 2,
+        end: 7.5,
+        x: 0.1,
+        y: 0.8,
+        maxWidth: 0.8,
+        fontId: "f1",
+        style: { fontSize: 32, color: "#fff", align: "center" as const, lineHeight: 1.2 },
+      },
+    ],
+  };
+  assert.equal(findAdjacentEditBoundary(withText, 0, 1), 2);
+  assert.equal(findAdjacentEditBoundary(withText, 2, 1), 5);
+  assert.equal(findAdjacentEditBoundary(withText, 5, 1), 7.5);
+  assert.equal(findAdjacentEditBoundary(withText, 7.5, 1), 10);
+  assert.equal(findAdjacentEditBoundary(withText, 10, 1), 10);
+  assert.equal(findAdjacentEditBoundary(withText, 10, -1), 7.5);
+  assert.equal(findAdjacentEditBoundary(withText, 7.5, -1), 5);
+  assert.equal(findAdjacentEditBoundary(withText, 2, -1), 0);
+  assert.equal(findAdjacentEditBoundary(withText, 0, -1), 0);
+});
+
+test("snapTimelineTime without playhead avoids self-snapping during smooth scrubbing while keeping clip-edge snap", () => {
+  const base = sequence();
+  const smooth = snapTimelineTime(base, 1.1, {
+    enabled: true,
+    pixelsPerSecond: 40,
+  });
+  assert.ok(Math.abs(smooth - 1.1) < 1 / 30);
+  const nearClipEdge = snapTimelineTime(base, 4.92, {
+    enabled: true,
+    pixelsPerSecond: 40,
+  });
+  assert.equal(nearClipEdge, 5);
+  const snappedToFixedPlayhead = snapTimelineTime(base, 2.08, {
+    enabled: true,
+    pixelsPerSecond: 40,
+    playhead: 2,
+  });
+  assert.equal(snappedToFixedPlayhead, 2);
 });

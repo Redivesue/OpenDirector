@@ -25,6 +25,8 @@ export const timeline = {
   "timeline.header.title": "Timeline · {title}",
   "timeline.header.subtitle":
     "Local visual-track sequencing, multi-track playback, and source in/out editing",
+  "timeline.action.importMenu": "Import timeline",
+  "timeline.action.exportMenu": "More exports",
   "timeline.action.importJson": "Import JSON",
   "timeline.action.importJsonAria": "Import timeline JSON",
   "timeline.action.importMediaAria": "Import timeline media",
@@ -120,9 +122,11 @@ export const timeline = {
   "timeline.track.delete": "Delete {title}",
   "timeline.track.muted": "Muted",
   "timeline.track.audible": "Audible",
+  "timeline.clip.resizeStart": "Adjust clip start",
+  "timeline.clip.resizeEnd": "Adjust clip end",
   "timeline.track.help": "Editing and export help",
   "timeline.track.dragHint":
-    "Drag visual clips to reorder them; drag audio to change its start or move it to another audio track. Press Esc to cancel and ⌘/Ctrl + Z to undo. MP4 renders in the browser and preserves order, trims, speed, volume, and multi-track mixing; the picture is scaled to fit with black bars. Speed changes also change pitch. ⌘/Ctrl + wheel zooms the timeline at the pointer; snapping aligns clip edges and the playhead. FCPXML is a standard editing interchange format, and the ZIP contains the original media; after extraction, keep the media directory's relative path. This is not a native CapCut project and compatibility with every editor version is not promised. The JSON remains editable in this project.",
+    "Drag the ruler to scrub the playhead; drag clip edges to trim or extend within source bounds; drag visual clips to reorder and audio clips to reposition or move across tracks. Shortcuts: Space play/pause, ←/→ step frame, Shift+←/→ jump 1s, Alt+←/→ or [/] jump to edit boundary, ⌘/Ctrl+B split, I/O trim left/right, Delete remove, +/- zoom, 0 fit all, Esc cancel, ⌘/Ctrl+Z undo. MP4 renders in the browser and preserves order, trims, speed, volume, and multi-track mixing; the picture is scaled to fit with black bars. Speed changes also change pitch. ⌘/Ctrl + wheel zooms the timeline at the pointer; snapping aligns clip edges and the playhead. FCPXML is a standard editing interchange format, and the ZIP contains the original media; after extraction, keep the media directory's relative path. This is not a native CapCut project and compatibility with every editor version is not promised. The JSON remains editable in this project.",
 
   "timeline.error.playFailed": "Playback did not start: {reason}",
   "timeline.error.editFailed": "Timeline editing failed.",

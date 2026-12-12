@@ -204,7 +204,7 @@ export function snapTimelineTime(
   options: {
     enabled: boolean;
     pixelsPerSecond: number;
-    playhead: number;
+    playhead?: number;
     clipId?: string;
     duration?: number;
   },
@@ -215,7 +215,7 @@ export function snapTimelineTime(
   const threshold = 8 / Math.max(0.01, options.pixelsPerSecond);
   const anchors = [
     0,
-    options.playhead,
+    ...(options.playhead !== undefined ? [options.playhead] : []),
     ...timelineSegments(timeline)
       .filter((item) => item.clip.id !== options.clipId)
       .flatMap((item) => [item.start, item.end]),
@@ -458,6 +458,147 @@ export function trimTimelineClip(
           ...(segment.track.kind === "audio" ? { start: playhead } : {}),
         },
   );
+}
+
+export function resizeTimelineClipEdge(
+  timeline: TimelineData,
+  clipId: string,
+  side: "start" | "end",
+  targetTime: number,
+): TimelineData {
+  if (!Number.isFinite(targetTime))
+    throw new Error(tNow("errors.timeline.finite"));
+  const allSegments = timelineSegments(timeline);
+  const segment = allSegments.find((item) => item.clip.id === clipId);
+  if (!segment) throw new Error(tNow("errors.timeline.dropTarget"));
+
+  const { clip, track } = segment;
+  const minTimelineSpan = 1 / timeline.fps;
+  const roundFrame = (value: number) =>
+    Math.round(value * timeline.fps) / timeline.fps;
+
+  if (clip.resource.kind === "image") {
+    const rawDuration =
+      side === "end"
+        ? targetTime - segment.start
+        : segment.end - targetTime;
+    const nextOut = Math.max(minTimelineSpan, roundFrame(rawDuration));
+    if (Math.abs(nextOut - clip.outPoint) < 1e-6) return timeline;
+    return updateTimelineClip(timeline, clipId, { outPoint: nextOut });
+  }
+
+  const maxSource = clip.resource.durationSeconds ?? clip.outPoint;
+  const minSourceSpan = Math.min(maxSource, minTimelineSpan * clip.speed);
+
+  if (track.kind === "audio") {
+    const sameTrackOthers = allSegments.filter(
+      (item) => item.track.id === track.id && item.clip.id !== clipId,
+    );
+    if (side === "start") {
+      const prevEnd = Math.max(
+        0,
+        ...sameTrackOthers
+          .filter((item) => item.end <= segment.start + 1e-6)
+          .map((item) => item.end),
+      );
+      const earliestBySource = segment.start - clip.inPoint / clip.speed;
+      const minStart = Math.max(0, prevEnd, earliestBySource);
+      const maxStart = Math.max(minStart, segment.end - minTimelineSpan);
+      const clampedStart = Math.max(
+        minStart,
+        Math.min(maxStart, roundFrame(targetTime)),
+      );
+      const nextIn = Math.max(
+        0,
+        Math.min(
+          clip.outPoint - minSourceSpan,
+          clip.inPoint + (clampedStart - segment.start) * clip.speed,
+        ),
+      );
+      const nextStart = Math.max(
+        prevEnd,
+        segment.end - (clip.outPoint - nextIn) / clip.speed,
+      );
+      if (
+        Math.abs(nextIn - clip.inPoint) < 1e-6 &&
+        Math.abs(nextStart - segment.start) < 1e-6
+      )
+        return timeline;
+      return updateTimelineClip(timeline, clipId, {
+        inPoint: nextIn,
+        start: nextStart,
+      });
+    }
+    const nextNeighborStart = Math.min(
+      Infinity,
+      ...sameTrackOthers
+        .filter((item) => item.start >= segment.end - 1e-6)
+        .map((item) => item.start),
+    );
+    const latestBySource =
+      segment.start + (maxSource - clip.inPoint) / clip.speed;
+    const maxEnd = Math.min(nextNeighborStart, latestBySource);
+    const minEnd = Math.min(maxEnd, segment.start + minTimelineSpan);
+    const clampedEnd = Math.max(
+      minEnd,
+      Math.min(maxEnd, roundFrame(targetTime)),
+    );
+    const nextOut = Math.max(
+      clip.inPoint + minSourceSpan,
+      Math.min(maxSource, clip.inPoint + (clampedEnd - segment.start) * clip.speed),
+    );
+    if (Math.abs(nextOut - clip.outPoint) < 1e-6) return timeline;
+    return updateTimelineClip(timeline, clipId, { outPoint: nextOut });
+  }
+
+  if (side === "start") {
+    const delta = roundFrame(targetTime - segment.start);
+    const nextIn = Math.max(
+      0,
+      Math.min(clip.outPoint - minSourceSpan, clip.inPoint + delta * clip.speed),
+    );
+    if (Math.abs(nextIn - clip.inPoint) < 1e-6) return timeline;
+    return updateTimelineClip(timeline, clipId, { inPoint: nextIn });
+  }
+  const delta = roundFrame(targetTime - segment.end);
+  const nextOut = Math.max(
+    clip.inPoint + minSourceSpan,
+    Math.min(maxSource, clip.outPoint + delta * clip.speed),
+  );
+  if (Math.abs(nextOut - clip.outPoint) < 1e-6) return timeline;
+  return updateTimelineClip(timeline, clipId, { outPoint: nextOut });
+}
+
+export function findAdjacentEditBoundary(
+  timeline: TimelineData,
+  position: number,
+  direction: -1 | 1,
+): number {
+  const duration = timelineDuration(timeline);
+  const raw: number[] = [0, duration];
+  for (const segment of timelineSegments(timeline)) {
+    raw.push(segment.start, segment.end);
+  }
+  for (const overlay of timeline.overlays ?? []) {
+    raw.push(overlay.start, overlay.end);
+  }
+  raw.sort((a, b) => a - b);
+  const unique: number[] = [];
+  for (const point of raw) {
+    if (!unique.length || point - unique[unique.length - 1]! > 1e-4) {
+      unique.push(point);
+    }
+  }
+  if (direction < 0) {
+    for (let i = unique.length - 1; i >= 0; i--) {
+      if (unique[i]! < position - 1e-3) return unique[i]!;
+    }
+    return 0;
+  }
+  for (let i = 0; i < unique.length; i++) {
+    if (unique[i]! > position + 1e-3) return unique[i]!;
+  }
+  return duration;
 }
 
 export function importTimeline(text: string): TimelineData {

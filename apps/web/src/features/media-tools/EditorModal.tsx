@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useT } from "../../i18n/I18nProvider.tsx";
 import { AssetMedia } from "../library/useAssetMedia.tsx";
 import type { CanvasResource } from "../providers/model";
@@ -18,6 +18,7 @@ export function EditorModal({
   error,
   className = "",
   actions,
+  onKeyDown,
 }: {
   title: string;
   subtitle: string;
@@ -29,6 +30,7 @@ export function EditorModal({
   error?: string;
   className?: string;
   actions?: ReactNode;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const t = useT();
   const modeSwitch = useContext(EditorModeSwitchContext);
@@ -65,6 +67,8 @@ export function EditorModal({
         className={`cw-domain-dialog ${className}`}
         onKeyDown={(event) => {
           event.stopPropagation();
+          onKeyDown?.(event);
+          if (event.defaultPrevented) return;
           if (event.key === "Escape") {
             event.preventDefault();
             closeRef.current();

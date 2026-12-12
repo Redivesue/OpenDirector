@@ -1,0 +1,109 @@
+.cw-editor-ruler-track {
+  position: relative;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.cw-editor-ruler-track.is-scrubbing {
+  cursor: grabbing;
+}
+
+.cw-editor-ruler-track > span[data-edge="end"] {
+  transform: translateX(-100%);
+}
+
+.cw-editor-ruler-hover {
+  position: absolute;
+  top: 0;
+  bottom: -4px;
+  left: 0;
+  width: 1px;
+  background: var(--cw-timeline-muted, rgba(255, 255, 255, 0.32));
+  opacity: 0.45;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cw-editor-playhead-cap {
+  position: absolute;
+  z-index: 6;
+  top: 2px;
+  bottom: -6px;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--cw-timeline-playhead, var(--cw-control-highlight, #60a5fa));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cw-editor-playhead-cap::before {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 12px;
+  height: 10px;
+  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
+  background: var(--cw-timeline-playhead, var(--cw-control-highlight, #60a5fa));
+  content: "";
+}
+
+.cw-editor-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cw-editor-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cw-editor-menu-caret {
+  font-size: 9px;
+  opacity: 0.72;
+  line-height: 1;
+}
+
+.cw-editor-menu-popover {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--cw-timeline-border, var(--cw-control-border));
+  border-radius: 8px;
+  background: var(--cw-timeline-surface, var(--cw-control-fill));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+
+:root .cw-domain-dialog .cw-editor-menu-popover button,
+.cw-editor-menu-popover button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  justify-content: flex-start;
+  padding: 6px 9px !important;
+  border: 0 !important;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+
+:root .cw-domain-dialog .cw-editor-menu-popover button:hover:not(:disabled),
+.cw-editor-menu-popover button:hover:not(:disabled) {
+  background: var(--cw-timeline-control, rgba(255, 255, 255, 0.08));
+}
+
+.cw-editor-menu-popover button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

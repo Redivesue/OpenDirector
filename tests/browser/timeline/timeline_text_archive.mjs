@@ -161,6 +161,7 @@ try {
     "rgb(0, 0, 0)",
   );
   console.log("STAGE UI source created");
+  await page.getByRole("button", { name: "More exports", exact: true }).click();
   const downloaded = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Export editable package", exact: true })
@@ -185,6 +186,7 @@ try {
   const uiArchive = archive;
   await content.fill("Unsaved draft remains");
   await content.blur();
+  await page.getByRole("button", { name: "Import timeline", exact: true }).click();
   await page
     .getByRole("button", { name: "Import as new timeline", exact: true })
     .click();
@@ -204,6 +206,7 @@ try {
       .text,
     "Editable bundle 可编辑",
   );
+  await page.getByRole("button", { name: "Import timeline", exact: true }).click();
   await page
     .getByRole("button", {
       name: "Replace current timeline from package",
@@ -314,6 +317,7 @@ try {
   await page.goto(projectUrl());
   await page.getByText("Saved on this device", { exact: true }).waitFor();
   await open();
+  await page.getByRole("button", { name: "Import timeline", exact: true }).click();
   await page
     .getByRole("button", { name: "Import as new timeline", exact: true })
     .click();
@@ -487,6 +491,7 @@ try {
   }
   // Real visible controls and errors in both locales;正文 and business identities stay unchanged.
   await page.screenshot({ path: join(evidence, "text-package-en.png") });
+  await page.getByRole("button", { name: "More exports", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Export FCPXML", exact: true }).isDisabled(), true);
   await page
     .getByText(
@@ -535,6 +540,12 @@ try {
         }),
       );
     }, locale);
+    await page
+      .getByRole("button", {
+        name: locale === "zh-CN" ? "导入时间线" : "Import timeline",
+        exact: true,
+      })
+      .click();
     await page
       .getByRole("button", {
         name: locale === "zh-CN" ? "导入为新时间线" : "Import as new timeline",

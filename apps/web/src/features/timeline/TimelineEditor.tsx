@@ -30,9 +30,11 @@ import {
   addTimelineClip,
   clipDuration,
   exportTimeline,
+  findAdjacentEditBoundary,
   moveTimelineClip,
   placeTimelineClip,
   removeTimelineClip,
+  resizeTimelineClipEdge,
   timelineDuration,
   timelineHasTextResources,
   timelineSegments,
@@ -47,6 +49,8 @@ import {
   type TimelineLibraryKind,
   type TimelineLibrarySource,
 } from "./timeline";
+import { TimelineRulerTrack } from "../editor-shared/TimelineRulerTrack";
+import { useEditorShortcutKeyDown } from "../editor-shared/useEditorShortcuts";
 import { assertUpload } from "../library/uploadPolicy.ts";
 import { useI18n } from "../../i18n/I18nProvider.tsx";
 import {
@@ -105,6 +109,19 @@ interface ClipDrag {
   moved: boolean;
   next: TimelineData | null;
   error: string;
+}
+
+interface ClipTrimDrag {
+  pointerId: number;
+  clipId: string;
+  side: "start" | "end";
+  origin: TimelineData;
+  lane: HTMLElement;
+  duration: number;
+  snapPlayhead: number;
+  x: number;
+  moved: boolean;
+  next: TimelineData | null;
 }
 
 export function TimelineEditor({
@@ -206,7 +223,24 @@ export function TimelineEditor({
     active = useRef(true);
   const timelineRef = useRef(timeline),
     positionRef = useRef(position),
-    clipDrag = useRef<ClipDrag | null>(null);
+    clipDrag = useRef<ClipDrag | null>(null),
+    clipTrim = useRef<ClipTrimDrag | null>(null);
+  const [openMenu, setOpenMenu] = useState<"import" | "export" | null>(null);
+  const menuBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (
+        menuBarRef.current &&
+        event.target instanceof Node &&
+        !menuBarRef.current.contains(event.target)
+      ) {
+        setOpenMenu(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [openMenu]);
   const tracksRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pixelsPerSecond, setPixelsPerSecond] = useState(40);
@@ -290,6 +324,7 @@ export function TimelineEditor({
       !textInputDirty &&
       !gestureActive.current &&
       !clipDrag.current &&
+      !clipTrim.current &&
       currentSignature === baselineSignature.current &&
       latestNode.data.timeline
     ) {
@@ -368,7 +403,7 @@ export function TimelineEditor({
     const wheel = (event: WheelEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      if (busy || clipDrag.current) return;
+      if (busy || clipDrag.current || clipTrim.current) return;
       zoomTo(
         pixelsPerSecond * Math.exp(-event.deltaY * 0.01),
         event.clientX - element.getBoundingClientRect().left - 169,
@@ -509,18 +544,104 @@ export function TimelineEditor({
   };
   const cancelDrag = () => {
     const drag = clipDrag.current;
+    const trim = clipTrim.current;
     clipDrag.current = null;
-    if (drag) setGestureActivity(false);
+    clipTrim.current = null;
+    if (drag || trim) setGestureActivity(false);
     setDragPreview(null);
     setDragMessage("");
-    if (drag && tracksRef.current?.hasPointerCapture(drag.pointerId))
-      tracksRef.current.releasePointerCapture(drag.pointerId);
+    const pointerId = drag?.pointerId ?? trim?.pointerId;
+    if (
+      pointerId !== undefined &&
+      tracksRef.current?.hasPointerCapture(pointerId)
+    )
+      tracksRef.current.releasePointerCapture(pointerId);
   };
   useEffect(() => {
     window.addEventListener("blur", cancelDrag);
     return () => window.removeEventListener("blur", cancelDrag);
   }, []);
+  const beginClipTrim = (
+    event: PointerEvent<HTMLButtonElement>,
+    clipId: string,
+    side: "start" | "end",
+  ) => {
+    if (
+      busy ||
+      readOnly ||
+      event.button !== 0 ||
+      clipDrag.current ||
+      clipTrim.current
+    )
+      return;
+    const lane = event.currentTarget.closest<HTMLElement>("[data-track-id]");
+    if (!lane) return;
+    event.preventDefault();
+    event.stopPropagation();
+    tracksRef.current?.focus({ preventScroll: true });
+    clipTrim.current = {
+      pointerId: event.pointerId,
+      clipId,
+      side,
+      origin: timelineRef.current,
+      lane,
+      duration: visibleDuration,
+      snapPlayhead: positionRef.current,
+      x: event.clientX,
+      moved: false,
+      next: null,
+    };
+    setGestureActivity(true);
+    setSelection({ kind: "clip", id: clipId });
+    setPlaying(false);
+    tracksRef.current?.setPointerCapture(event.pointerId);
+  };
   const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const trim = clipTrim.current;
+    if (trim && trim.pointerId === event.pointerId) {
+      if (!trim.moved && Math.abs(event.clientX - trim.x) < 2) return;
+      trim.moved = true;
+      const viewport = scrollRef.current;
+      if (viewport) {
+        const bounds = viewport.getBoundingClientRect();
+        if (event.clientX > bounds.right - 28) viewport.scrollLeft += 20;
+        else if (event.clientX < bounds.left + 28) viewport.scrollLeft -= 20;
+      }
+      const rect = trim.lane.getBoundingClientRect();
+      const rawTime = Math.max(
+        0,
+        ((event.clientX - rect.left) / Math.max(1, rect.width)) * trim.duration,
+      );
+      const snapped = snapTimelineTime(trim.origin, rawTime, {
+        enabled: snapping,
+        pixelsPerSecond,
+        playhead: trim.snapPlayhead,
+        clipId: trim.clipId,
+      });
+      try {
+        const next = resizeTimelineClipEdge(
+          trim.origin,
+          trim.clipId,
+          trim.side,
+          snapped,
+        );
+        trim.next = next;
+        setDragPreview(next);
+        const updatedSegment = timelineSegments(next).find(
+          (item) => item.clip.id === trim.clipId,
+        );
+        if (updatedSegment) {
+          const previewTime =
+            trim.side === "start" ? updatedSegment.start : updatedSegment.end;
+          setPosition(
+            Math.max(0, Math.min(timelineDuration(next), previewTime)),
+          );
+        }
+        setDragMessage(t("timeline.error.dropHint"));
+      } catch {
+      }
+      return;
+    }
     const drag = clipDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (
@@ -585,6 +706,15 @@ export function TimelineEditor({
     }
   };
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const trim = clipTrim.current;
+    if (trim && trim.pointerId === event.pointerId) {
+      moveDrag(event);
+      if (trim.moved && trim.next && trim.next !== trim.origin) {
+        change(() => trim.next!);
+      }
+      cancelDrag();
+      return;
+    }
     const drag = clipDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     moveDrag(event);
@@ -1201,6 +1331,117 @@ export function TimelineEditor({
     track.title ||
     t(track.kind === "audio" ? "timeline.track.audio" : "timeline.track.video");
 
+  const playheadAnchor = () => {
+    const element = scrollRef.current;
+    if (!element) return undefined;
+    return Math.max(
+      0,
+      Math.min(
+        element.clientWidth - 191,
+        positionRef.current * pixelsPerSecond - element.scrollLeft,
+      ),
+    );
+  };
+
+  const handleShortcutKeyDown = useEditorShortcutKeyDown({
+    enabled: !busy,
+    onEscape: () => {
+      if (openMenu) {
+        setOpenMenu(null);
+        return true;
+      }
+      if (panelDrag.current) {
+        cancelPanel();
+        return true;
+      }
+      if (clipDrag.current || clipTrim.current) {
+        cancelDrag();
+        setError("");
+        return true;
+      }
+      if (selection) {
+        setSelection(null);
+        return true;
+      }
+      return false;
+    },
+    onTogglePlay: () => {
+      if (!duration) return;
+      if (positionRef.current >= duration) setPosition(0);
+      setPlaying((current) => !current);
+    },
+    onStepFrame: (delta) => {
+      if (!duration) return;
+      seek(positionRef.current + delta / timelineRef.current.fps);
+    },
+    onStepSecond: (delta) => {
+      if (!duration) return;
+      seek(positionRef.current + delta);
+    },
+    onJumpBoundary: (direction) => {
+      if (!duration) return;
+      seek(
+        findAdjacentEditBoundary(
+          timelineRef.current,
+          positionRef.current,
+          direction,
+        ),
+      );
+    },
+    onSplit: () => {
+      if (readOnly || !selected || !editableAtPlayhead) return;
+      change((current) =>
+        splitTimelineClip(current, selected.clip.id, positionRef.current),
+      );
+    },
+    onTrimLeft: () => {
+      if (readOnly || !selected || !editableAtPlayhead) return;
+      change((current) =>
+        trimTimelineClip(
+          current,
+          selected.clip.id,
+          positionRef.current,
+          "left",
+        ),
+      );
+    },
+    onTrimRight: () => {
+      if (readOnly || !selected || !editableAtPlayhead) return;
+      change((current) =>
+        trimTimelineClip(
+          current,
+          selected.clip.id,
+          positionRef.current,
+          "right",
+        ),
+      );
+    },
+    onDelete: () => {
+      if (readOnly) return;
+      if (selectedText) {
+        change((current) => removeTimelineText(current, selectedText.id));
+        setSelection(null);
+      } else if (selected) {
+        change((current) => removeTimelineClip(current, selected.clip.id));
+        setSelection(null);
+      }
+    },
+    onUndo: () => {
+      if (readOnly) return;
+      if (clipDrag.current || clipTrim.current) cancelDrag();
+      else historyStep("undo");
+    },
+    onRedo: () => {
+      if (readOnly) return;
+      if (clipDrag.current || clipTrim.current) cancelDrag();
+      else historyStep("redo");
+    },
+    onZoomIn: () => zoomTo(pixelsPerSecond * 1.5, playheadAnchor()),
+    onZoomOut: () => zoomTo(pixelsPerSecond / 1.5, playheadAnchor()),
+    onZoomFit: () =>
+      zoomTo((viewportWidth - 191) / Math.max(1, duration + 2)),
+  });
+
   const monitor = (
     <div className="cw-timeline-monitor">
       <div className="cw-timeline-picture-area">
@@ -1353,67 +1594,169 @@ export function TimelineEditor({
       className="cw-timeline-dialog"
       onClose={onClose}
       onApply={() => void applyTimeline()}
+      onKeyDown={handleShortcutKeyDown}
       disabled={readOnly || busy || node.locked || !textInputValid || gesturePending}
       error={error}
       actions={
-        <div inert={readOnly} className="cw-preview-selection-controls">
-          {onPreparePackageImport && (
-            <>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  nativeReplace.current = false;
-                  nativePackageInput.current?.click();
-                }}
-              >
-                {t("timeline.package.importNew")}
-              </button>
-              <button
-                disabled={busy || node.locked}
-                onClick={() => {
-                  nativeReplace.current = true;
-                  nativePackageInput.current?.click();
-                }}
-              >
-                {t("timeline.package.replace")}
-              </button>
-            </>
-          )}
-          {onExportEditablePackage && (
+        <div
+          ref={menuBarRef}
+          inert={readOnly}
+          className="cw-preview-selection-controls"
+        >
+          <div className="cw-editor-menu-wrap">
             <button
-              disabled={busy || !textInputValid || gesturePending}
-              onClick={() => void exportEditablePackage()}
+              type="button"
+              className="cw-editor-menu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "import"}
+              disabled={busy}
+              onClick={() =>
+                setOpenMenu((current) =>
+                  current === "import" ? null : "import",
+                )
+              }
             >
-              {t("timeline.package.export")}
+              {t("timeline.action.importMenu")}
+              <span className="cw-editor-menu-caret" aria-hidden="true">
+                ▾
+              </span>
             </button>
-          )}
-          <button disabled={busy} onClick={() => jsonInput.current?.click()}>
-            {t("timeline.action.importJson")}
-          </button>
+            {openMenu === "import" && (
+              <div className="cw-editor-menu-popover" role="menu">
+                {onPreparePackageImport && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        nativeReplace.current = false;
+                        nativePackageInput.current?.click();
+                      }}
+                    >
+                      {t("timeline.package.importNew")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || node.locked}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        nativeReplace.current = true;
+                        nativePackageInput.current?.click();
+                      }}
+                    >
+                      {t("timeline.package.replace")}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    jsonInput.current?.click();
+                  }}
+                >
+                  {t("timeline.action.importJson")}
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="cw-editor-menu-wrap">
+            <button
+              type="button"
+              className="cw-editor-menu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "export"}
+              disabled={busy}
+              onClick={() =>
+                setOpenMenu((current) =>
+                  current === "export" ? null : "export",
+                )
+              }
+            >
+              <CanvasIcon name="download" size={14} />
+              {t("timeline.action.exportMenu")}
+              <span className="cw-editor-menu-caret" aria-hidden="true">
+                ▾
+              </span>
+            </button>
+            {openMenu === "export" && (
+              <div className="cw-editor-menu-popover" role="menu">
+                {onExportEditablePackage && (
+                  <button
+                    type="button"
+                    disabled={busy || !textInputValid || gesturePending}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      void exportEditablePackage();
+                    }}
+                  >
+                    {t("timeline.package.export")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy || !textInputValid || gesturePending}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    exportJson();
+                  }}
+                >
+                  {t("timeline.action.exportJson")}
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    busy ||
+                    !duration ||
+                    !textInputValid ||
+                    gesturePending ||
+                    hasTextResources
+                  }
+                  title={
+                    hasTextResources
+                      ? t("timeline.text.unsupportedExchange")
+                      : undefined
+                  }
+                  onClick={() => {
+                    setOpenMenu(null);
+                    exportXml();
+                  }}
+                >
+                  {t("timeline.action.exportFcpXml")}
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    busy ||
+                    !duration ||
+                    !textInputValid ||
+                    gesturePending ||
+                    hasTextResources
+                  }
+                  title={
+                    hasTextResources
+                      ? t("timeline.text.unsupportedExchange")
+                      : undefined
+                  }
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void exportPackage();
+                  }}
+                >
+                  {t("timeline.action.exportZip")}
+                </button>
+              </div>
+            )}
+          </div>
           <button
-            disabled={busy || !textInputValid || gesturePending}
-            onClick={exportJson}
-          >
-            <CanvasIcon name="download" size={16} />
-            {t("timeline.action.exportJson")}
-          </button>
-          <button
-            disabled={busy || !duration || !textInputValid || gesturePending || hasTextResources}
-            title={hasTextResources ? t("timeline.text.unsupportedExchange") : undefined}
-            onClick={exportXml}
-          >
-            {t("timeline.action.exportFcpXml")}
-          </button>
-          <button
-            disabled={busy || !duration || !textInputValid || gesturePending || hasTextResources}
-            title={hasTextResources ? t("timeline.text.unsupportedExchange") : undefined}
-            onClick={() => void exportPackage()}
-          >
-            {t("timeline.action.exportZip")}
-          </button>
-          <button
+            type="button"
             disabled={busy || !duration || !textInputValid || gesturePending}
-            onClick={() => void renderVideo()}
+            onClick={() => {
+              setOpenMenu(null);
+              void renderVideo();
+            }}
           >
             {t("timeline.action.renderMp4")}
           </button>
@@ -1490,38 +1833,7 @@ export function TimelineEditor({
           {downloadStarted && <span>{t("timeline.render.downloadStarted")}</span>}
         </div>
       )}
-      <fieldset
-        className="cw-editor-work"
-        disabled={busy}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && panelDrag.current) {
-            event.preventDefault();
-            event.stopPropagation();
-            cancelPanel();
-            return;
-          }
-          if (
-            busy ||
-            (event.target as HTMLElement).closest(
-              "input,textarea,select,[contenteditable=true]",
-            )
-          )
-            return;
-          if (
-            (event.metaKey || event.ctrlKey) &&
-            ["z", "y"].includes(event.key.toLowerCase())
-          ) {
-            event.preventDefault();
-            if (clipDrag.current) cancelDrag();
-            else
-              historyStep(
-                event.shiftKey || event.key.toLowerCase() === "y"
-                  ? "redo"
-                  : "undo",
-              );
-          }
-        }}
-      >
+      <fieldset className="cw-editor-work" disabled={busy}>
         <div
           className={`cw-timeline-top${libraryShown ? "" : " is-library-hidden"}`}
           style={
@@ -1845,6 +2157,12 @@ export function TimelineEditor({
                             "volume",
                           )
                         }
+                        onPointerUp={() => {
+                          coalesce.current = null;
+                        }}
+                        onBlur={() => {
+                          coalesce.current = null;
+                        }}
                       />
                     </label>
                     <label className="cw-domain-checkbox">
@@ -2104,7 +2422,10 @@ export function TimelineEditor({
             onPointerCancel={cancelDrag}
             onLostPointerCapture={cancelDrag}
             onKeyDownCapture={(event) => {
-              if (event.key === "Escape" && clipDrag.current) {
+              if (
+                event.key === "Escape" &&
+                (clipDrag.current || clipTrim.current)
+              ) {
                 event.preventDefault();
                 event.stopPropagation();
                 cancelDrag();
@@ -2112,36 +2433,27 @@ export function TimelineEditor({
               }
             }}
           >
-            <div className="cw-timeline-ruler">
-              <span>{t("timeline.track.header")}</span>
-              <div
-                onClick={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  seek(
-                    snapTimelineTime(
-                      timeline,
-                      ((event.clientX - rect.left) / rect.width) *
-                        visibleDuration,
-                      {
-                        enabled: snapping,
-                        pixelsPerSecond,
-                        playhead: position,
-                      },
-                    ),
-                  );
-                }}
-              >
-                {rulerTicks.map((time) => (
-                  <span
-                    key={time}
-                    data-origin={time === 0 || undefined}
-                    style={{ left: `${(time / visibleDuration) * 100}%` }}
-                  >
-                    {timeLabel(time)}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <TimelineRulerTrack
+              headerLabel={t("timeline.track.header")}
+              ticks={rulerTicks}
+              visibleDuration={visibleDuration}
+              pixelsPerSecond={pixelsPerSecond}
+              position={position}
+              formatTime={timeLabel}
+              resolveTime={(rawTime) =>
+                snapTimelineTime(timeline, rawTime, {
+                  enabled: snapping,
+                  pixelsPerSecond,
+                })
+              }
+              scrollContainerRef={scrollRef}
+              disabled={busy || !duration}
+              onScrubStart={() => {
+                setPlaying(false);
+                tracksRef.current?.focus({ preventScroll: true });
+              }}
+              onSeek={seek}
+            />
             <TimelineTextLane
               {...textCallbacks}
               timeline={dragPreview ?? timeline}
@@ -2209,7 +2521,6 @@ export function TimelineEditor({
                           {
                             enabled: snapping,
                             pixelsPerSecond,
-                            playhead: position,
                           },
                         ),
                       );
@@ -2219,61 +2530,101 @@ export function TimelineEditor({
                   <div
                     className="cw-timeline-playhead"
                     style={{
-                      left: `${(position / visibleDuration) * 100}%`,
+                      transform: `translateX(${Math.max(0, position * pixelsPerSecond)}px)`,
                     }}
                   />
                   {segments
                     .filter((segment) => segment.track.id === track.id)
                     .map((segment) => (
-                      <button
+                      <div
                         key={segment.clip.id}
-                        className={`cw-timeline-clip ${selectedId === segment.clip.id ? "selected" : ""} ${track.kind}${dragPreview && clipDrag.current?.clipId === segment.clip.id ? " dragging" : ""}`}
+                        className={`cw-timeline-clip ${selectedId === segment.clip.id ? "selected" : ""} ${track.kind}${dragPreview && (clipDrag.current?.clipId === segment.clip.id || clipTrim.current?.clipId === segment.clip.id) ? " dragging" : ""}`}
                         style={{
                           left: `${(segment.start / visibleDuration) * 100}%`,
                           width: `${(clipDuration(segment.clip) / visibleDuration) * 100}%`,
                         }}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          if (event.detail === 0) {
-                            setSelection({ kind: "clip", id: segment.clip.id });
-                            seek(segment.start);
-                          }
-                        }}
-                        onPointerDown={(event) => {
-                          if (busy || event.button !== 0 || clipDrag.current)
-                            return;
-                          event.preventDefault();
-                          tracksRef.current?.focus({ preventScroll: true });
-                          const rect =
-                            event.currentTarget.parentElement!.getBoundingClientRect();
-                          clipDrag.current = {
-                            pointerId: event.pointerId,
-                            clipId: segment.clip.id,
-                            origin: timelineRef.current,
-                            x: event.clientX,
-                            y: event.clientY,
-                            offset:
-                              ((event.clientX - rect.left) / rect.width) *
-                                visibleDuration -
-                              segment.start,
-                            duration: visibleDuration,
-                            moved: false,
-                            next: null,
-                            error: "",
-                          };
-                          setGestureActivity(true);
-                          setSelection({ kind: "clip", id: segment.clip.id });
-                          setPlaying(false);
-                          tracksRef.current?.setPointerCapture(event.pointerId);
-                        }}
                       >
-                        <CanvasIcon
-                          name={segment.clip.resource.kind}
-                          size={14}
+                        <button
+                          type="button"
+                          className="cw-timeline-clip-trim is-start"
+                          aria-label={t("timeline.clip.resizeStart")}
+                          onClick={(event) => event.stopPropagation()}
+                          onPointerDown={(event) =>
+                            beginClipTrim(event, segment.clip.id, "start")
+                          }
                         />
-                        <span>{segment.clip.resource.title}</span>
-                        <small>{clipDuration(segment.clip).toFixed(1)}s</small>
-                      </button>
+                        <button
+                          type="button"
+                          className="cw-timeline-clip-body"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (event.detail === 0) {
+                              setSelection({
+                                kind: "clip",
+                                id: segment.clip.id,
+                              });
+                              seek(segment.start);
+                            }
+                          }}
+                          onPointerDown={(event) => {
+                            if (
+                              busy ||
+                              event.button !== 0 ||
+                              clipDrag.current ||
+                              clipTrim.current
+                            )
+                              return;
+                            const lane =
+                              event.currentTarget.closest<HTMLElement>(
+                                "[data-track-id]",
+                              );
+                            if (!lane) return;
+                            event.preventDefault();
+                            tracksRef.current?.focus({ preventScroll: true });
+                            const rect = lane.getBoundingClientRect();
+                            clipDrag.current = {
+                              pointerId: event.pointerId,
+                              clipId: segment.clip.id,
+                              origin: timelineRef.current,
+                              x: event.clientX,
+                              y: event.clientY,
+                              offset:
+                                ((event.clientX - rect.left) / rect.width) *
+                                  visibleDuration -
+                                segment.start,
+                              duration: visibleDuration,
+                              moved: false,
+                              next: null,
+                              error: "",
+                            };
+                            setGestureActivity(true);
+                            setSelection({
+                              kind: "clip",
+                              id: segment.clip.id,
+                            });
+                            setPlaying(false);
+                            tracksRef.current?.setPointerCapture(
+                              event.pointerId,
+                            );
+                          }}
+                        >
+                          <CanvasIcon
+                            name={segment.clip.resource.kind}
+                            size={14}
+                          />
+                          <span>{segment.clip.resource.title}</span>
+                          <small>{clipDuration(segment.clip).toFixed(1)}s</small>
+                        </button>
+                        <button
+                          type="button"
+                          className="cw-timeline-clip-trim is-end"
+                          aria-label={t("timeline.clip.resizeEnd")}
+                          onClick={(event) => event.stopPropagation()}
+                          onPointerDown={(event) =>
+                            beginClipTrim(event, segment.clip.id, "end")
+                          }
+                        />
+                      </div>
                     ))}
                 </div>
               </div>

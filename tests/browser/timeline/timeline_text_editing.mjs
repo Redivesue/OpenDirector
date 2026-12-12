@@ -355,6 +355,16 @@ try {
   );
   await content.fill("UI 接续");
   await content.blur();
+  const moreExports = page.getByRole("button", {
+    name: "More exports",
+    exact: true,
+  });
+  const ensureMoreExportsOpen = async () => {
+    if ((await moreExports.getAttribute("aria-expanded")) !== "true") {
+      await moreExports.click();
+    }
+  };
+  await ensureMoreExportsOpen();
   for (const name of ["Export FCPXML", "XML + media ZIP"]) {
     const button = page.getByRole("button", { name, exact: true });
     assert.equal(await button.isDisabled(), true, `${name} cannot retain editable text`);
@@ -369,6 +379,7 @@ try {
     "Export editable package",
   ];
   await content.fill(" ");
+  await ensureMoreExportsOpen();
   let invalidCommands = 0,
     invalidDownloads = 0;
   const trackInvalidRequest = (request) => {
@@ -393,6 +404,9 @@ try {
   assert.equal(await content.inputValue(), " ");
   page.off("request", trackInvalidRequest);
   page.off("download", trackInvalidDownload);
+  if ((await moreExports.getAttribute("aria-expanded")) === "true") {
+    await moreExports.click();
+  }
   await content.fill("UI 接续");
   await content.blur();
   // Uncommitted input survives a concurrent writer; formal save uses its original basis.
@@ -672,12 +686,14 @@ try {
   await page.getByLabel("文字内容", { exact: true }).waitFor();
   await page.getByRole("button", { name: "添加文字", exact: true }).waitFor();
   assert.equal(await page.getByText("FCPXML 和 XML + 素材 ZIP 无法保留文字或字体。请使用可编辑包继续编辑，或使用 MP4 导出渲染视频。", { exact: true }).isVisible(), true);
+  await page.getByRole("button", { name: "更多导出", exact: true }).click();
   for (const name of ["导出 FCPXML", "XML + 素材 ZIP"]) {
     const button = page.getByRole("button", { name, exact: true });
     assert.equal(await button.isDisabled(), true);
     assert.match(await button.getAttribute("title"), /可编辑包.*MP4/);
   }
   await page.screenshot({ path: join(root, "text-ui-zh.png") });
+  await page.getByRole("button", { name: "更多导出", exact: true }).click();
   await page.getByRole("button", { name: "删除文字", exact: true }).click();
   assert.equal(await page.locator(".cw-timeline-text-inspector").count(), 0);
   assert.equal(await page.locator(".cw-timeline-text-item").count(), 1);

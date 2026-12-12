@@ -138,7 +138,9 @@ export function TimelineTextLane(
           <div className="cw-timeline-track-lane cw-timeline-text-row">
             <div
               className="cw-timeline-playhead"
-              style={{ left: `${(position / visibleDuration) * 100}%` }}
+              style={{
+                transform: `translateX(${Math.max(0, position * pixelsPerSecond)}px)`,
+              }}
             />
             <div
               className={`cw-timeline-text-item${selectedId === o.id ? " selected" : ""}`}
