@@ -16,8 +16,10 @@ export function SkillPicker({
   slashQuery,
   disabled,
   onChange,
+  onCatalog,
 }: {
   projectId: string;
+  onCatalog?: (skills: ChatSkill[]) => void;
   selected: string[];
   slashQuery: string | null;
   disabled: boolean;
@@ -64,7 +66,10 @@ export function SkillPicker({
     setError("");
     void chatSkills(projectId, abort.signal)
       .then((value) => {
-        if (!abort.signal.aborted) setSkills(value);
+        if (!abort.signal.aborted) {
+          setSkills(value);
+          onCatalog?.(value);
+        }
       })
       .catch((failure: unknown) => {
         if (!abort.signal.aborted)
@@ -78,7 +83,7 @@ export function SkillPicker({
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [projectId, attempt]);
+  }, [projectId, attempt, onCatalog]);
 
   useLayoutEffect(() => {
     if (!open || !root.current) return;

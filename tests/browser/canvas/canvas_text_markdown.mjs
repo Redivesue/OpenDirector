@@ -267,6 +267,7 @@ async function checkTextNode(resizeZoom) {
   await page.evaluate(async ({ id, itemId }) => {
     const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");
     const client = creationClient(id);
+    if (!client.snapshot) await client.refresh();
     const item = client.snapshot.canvasItems.find((item) => item.id === itemId);
     await client.command("canvas.update", { itemId, locked: true }, [objectVersion("canvas_item", item)]);
   }, fixture);
@@ -292,7 +293,114 @@ async function checkTextNode(resizeZoom) {
   console.log("Screenshots:", ["issue336-canvas-en.png", "issue336-fullscreen-en.png", "issue336-fullscreen-zh.png"].map((name) => join(tmpdir(), name)));
   await page.close();
 }
+async function checkScreenplay() {
+  const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
+    localStorage.setItem("opendirector.locale.v1", "en-US");
+  });
+  const id = crypto.randomUUID();
+  const url = base + "/api/creation/projects/" + id;
+  const created = await page.request.post(url + "/commands", { headers, data: {
+    commandId: crypto.randomUUID(), projectId: id, type: "project.create", payload: { name: "Screenplay " + id.slice(0, 8) },
+  }});
+  assert.ok(created.ok());
+  await page.goto(base + "/ai-tool/ai-canvas/" + id);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const original = "# 末班车\n\n## 场1 夜 内 候车厅\n出场：林夏、陈舟\n△ 林夏抹开玻璃窗上的雾。\n林夏（轻声）：你听，火车来了。\n陈舟：再等一班吧。\n\n## 场2 夜 外 站台\n出场：林夏\n△ 广播声响起。\n广播（VO）：请旅客上车。\n△ 林夏跳上车，转身贴着玻璃望向站台。\n林夏：别忘了给我写信。\n△ 车门合上。";
+  await page.getByLabel("Choose local asset files", { exact: true }).setInputFiles({
+    name: "Last train.txt", mimeType: "text/plain", buffer: Buffer.from("Two friends part ways at the station."),
+  });
+  const chat = page.locator(".cw-assistant-panel .cw-chat-reference-editor");
+  await page.locator(".cw-text-display").click();
+  await button("Expand editor").click();
+  await button("Script").click();
+  await button("Script assistant").click();
+  await button("Adapt to script").click();
+  await chat.locator("[data-reference]").waitFor();
+  assert.match(await chat.innerText(), /same text node/);
+  const premise = JSON.parse(await chat.locator("[data-reference]").getAttribute("data-reference"));
+  await chat.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await chat.locator("[data-reference]").waitFor({ state: "detached" });
+  assert.doesNotMatch(await chat.innerText(), /same text node/);
+  await page.evaluate(async ({ id, premise, original }) => {
+    const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");
+    const client = creationClient(id);
+    await client.refresh();
+    const item = client.snapshot.canvasItems.find(item => item.id === premise.nodeId);
+    const asset = await client.writeText("Last train.md", original, item.binding.objectRef);
+    await client.command("canvas.materialize", { itemId: item.id, asset }, [objectVersion("canvas_item", item)]);
+  }, { id, premise, original });
+  const card = page.locator(".cw-script-card");
+  await card.waitFor();
+  assert.match(await card.innerText(), /2 scenes/);
+  await card.click();
+  await button("Expand editor").click();
+  const win = page.locator(".cw-text-window");
+  await win.locator(".cw-script").waitFor();
+  assert.equal(await win.locator(".cw-script-dialogue").count(), 3);
+  assert.doesNotMatch(await win.innerText(), /Speakers missing.*广播/);
+  assert.equal(await win.locator(".cw-script-direction").innerText(), "广播（VO）：请旅客上车。");
+  assert.equal(await win.locator(".cw-script-roster button").count(), 2);
+  await page.screenshot({ path: join(tmpdir(), "od-script-en.png") });
+  const filter = win.locator(".cw-script-roster").getByRole("button", { name: "陈舟" });
+  await filter.click();
+  assert.equal(await win.locator("section").count(), 1);
+  assert.equal(await win.locator("[data-highlight]").count(), 1);
+  await filter.click();
+  await button("Edit scene").last().click();
+  const editor = win.locator("textarea");
+  assert.equal(await editor.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), original.slice(original.indexOf("## 场2")));
+  await button("Script").click();
+  await button("Add scene").click();
+  assert.ok((await editor.inputValue()).startsWith(original + "\n\n## Scene 3 "));
+  const ending = "## 场3 黎明 外 站台\n出场：陈舟\n△ 陈舟收起另一张车票。\n陈舟（OS）：明天见。";
+  await page.keyboard.insertText(ending);
+  const expected = original + "\n\n" + ending;
+  assert.equal(await editor.inputValue(), expected);
+  await button("Done").click();
+  await page.locator(".cw-text-editor").press("Escape");
+  await button("中文").click();
+  await card.click();
+  await button("展开编辑").click();
+  await win.getByText("3 场", { exact: true }).waitFor();
+  await page.screenshot({ path: join(tmpdir(), "od-script-zh.png") });
+  await page.setViewportSize({ width: 390, height: 540 });
+  await win.getByRole("button", { name: "场3 黎明 外 站台" }).click();
+  assert.ok(await win.locator(".cw-script-pages").evaluate(el => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth));
+  assert.ok(await win.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.screenshot({ path: join(tmpdir(), "od-script-narrow.png") });
+  await button("编辑本场").last().click();
+  const position = await editor.evaluate(el => ({
+    text: el.value.slice(el.selectionStart, el.selectionEnd), scroll: el.scrollTop,
+    height: el.clientHeight, content: el.scrollHeight, lineHeight: getComputedStyle(el).lineHeight,
+  }));
+  assert.equal(position.text, ending);
+  assert.ok(position.content > position.height && position.scroll > 0, JSON.stringify(position));
+  await button("剧本").click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await button("剧本助手").click();
+  await button("审稿").click();
+  await chat.locator("[data-reference]").waitFor();
+  assert.match(await chat.innerText(), /审阅引用的剧本/);
+  const ref = JSON.parse(await chat.locator("[data-reference]").getAttribute("data-reference"));
+  const project = await (await page.request.get(url, { headers })).json();
+  assert.equal(ref.nodeId, premise.nodeId);
+  assert.notEqual(ref.assetId, premise.assetId);
+  assert.equal(ref.nodeId, project.canvasItems.find(item => item.kind === "text").id);
+  const saved = await page.request.get(url + "/assets/" + ref.assetId + "/content", { headers });
+  assert.equal(await saved.text(), expected);
+  assert.equal(project.jobs.length, 0);
+  await page.screenshot({ path: join(tmpdir(), "od-script-chat.png") });
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("Screenplay views, selection, bilingual editing and saved chat reference passed");
+}
 try {
+  await checkScreenplay();
   for (const zoom of [0.8, 1.3]) await checkTextNode(zoom);
 } finally {
   await browser.close();

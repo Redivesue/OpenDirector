@@ -1032,3 +1032,27 @@
   inset-inline-end: 12px;
   color: inherit;
 }
+
+.cw-script-requests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cw-script-requests button {
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 9px;
+  color: var(--chat-text);
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+.cw-script-requests button:hover:not(:disabled) {
+  border-color: #9588f6;
+}
+.cw-script-requests button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

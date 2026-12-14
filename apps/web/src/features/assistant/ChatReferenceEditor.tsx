@@ -95,6 +95,7 @@ export interface ChatReferenceEditorHandle {
     assets: ChatAsset[],
     range?: Caret,
     deduplicate?: boolean,
+    instruction?: { text: string; skill?: string },
   ) => boolean;
 }
 interface Props {
@@ -478,6 +479,7 @@ export function ChatReferenceEditor({
     added: ReferenceAsset[],
     at = rangeRef.current ?? caret(),
     deduplicate = false,
+    instruction?: { text: string; skill?: string },
   ) {
     try {
       const next = referenceInsertion(
@@ -489,6 +491,15 @@ export function ChatReferenceEditor({
         deduplicate,
         t,
       );
+      if (instruction) {
+        const suffix: ReferenceContent = [];
+        if (instruction.skill && skillsEnabled && !next.content.some(part => part.type === "skill"))
+          suffix.push({ type: "skill", name: instruction.skill });
+        suffix.push({ type: "text", text: " " + instruction.text });
+        next.content = editContent(next.content, next.caret, suffix);
+        const end = next.caret.end + editingText(suffix).length;
+        next.caret = { start: end, end };
+      }
       if (!publish(next.content, next.caret, true, false, added)) return false;
       rangeRef.current = null;
       setRange(null);

@@ -5,6 +5,7 @@ import {
   type AgentRuntime,
   type AssistantModelSelection,
   type ChatAsset,
+  type ChatSkill,
   type ChatMessage,
   type ModelSelections,
 } from "../../backend/chat";
@@ -29,6 +30,7 @@ import { CreationAssetList } from "../library/CreationAssetList.tsx";
 import { AssistantConversations } from "./AssistantConversations";
 import { AgentPicker } from "./AgentPicker";
 import { ModelPicker } from "./AssistantPickers";
+import { editingText } from "./chatReferenceDOM.ts";
 import { SkillPicker } from "./SkillPicker";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { maskSecrets } from "../canvas/secretText.ts";
@@ -93,6 +95,7 @@ export function AssistantPanel({
   collapsible = true,
   layout,
   selectionRequest,
+  lockedIds,
   onClose,
   onTurnEnd,
   onModelSelections,
@@ -116,6 +119,7 @@ export function AssistantPanel({
   collapsible?: boolean;
   layout: AssistantLayout;
   selectionRequest: number;
+  lockedIds: ReadonlySet<string>;
   onClose: () => void;
   onTurnEnd: () => void;
   /** Lets the canvas default new nodes to the model this dialog is using. */
@@ -157,6 +161,7 @@ export function AssistantPanel({
   const editor = useRef<ChatReferenceEditorHandle>(null);
   const assetListAnchor = useRef<HTMLSpanElement>(null);
   const [projectAssetsOpen, setProjectAssetsOpen] = useState(false);
+  const [skills, setSkills] = useState<ChatSkill[]>([]);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
@@ -320,7 +325,7 @@ export function AssistantPanel({
   useEffect(() => {
     if (pending && !stagedCount) pendingReferences.cancel();
   }, [pending, stagedCount, pendingReferences.cancel]);
-  const confirmPending = async (end: number) => {
+  const confirmPending = async (end: number, instruction?: string) => {
     if (!staged || referenceDisabled || confirming.current) return;
     const batch = staged,
       before = latest.current.value;
@@ -347,7 +352,11 @@ export function AssistantPanel({
         abort.signal,
         (assets) => {
           if (!unchanged()) return false;
-          if (!editor.current?.insert(assets, { start: end, end }, true))
+          const skill = instruction && currentRuntime?.supportsSkills !== false &&
+            !before.skills?.length && skills.some(item => item.source === "builtin" && item.name === "screenplay")
+              ? "screenplay" : undefined;
+          if (!editor.current?.insert(assets, { start: end, end }, !instruction,
+            instruction ? { text: instruction, skill } : undefined))
             return false;
           pendingReferences.consume(batch.id);
           return true;
@@ -368,6 +377,12 @@ export function AssistantPanel({
     }
   };
 
+  const draft = referenceContent(value.draft, value.assets.map(asset => asset.id), value.assets, value.draftContent, t);
+  const content = value.skills?.length && !draft.some(part => part.type === "skill")
+    ? [...draft, ...value.skills.map(name => ({ type: "skill" as const, name }))]
+    : draft;
+  const scriptSource = staged?.items.length === 1 && selectedNodes.length === 1 &&
+    staged.items[0]?.kind === "text" && !staged.items[0].error ? staged.items[0] : null;
   const mentionOptions = open
     ? referenceCandidates(visibleNodes, [])
     : [];
@@ -801,6 +816,23 @@ export function AssistantPanel({
                   </div>
                 ))}
               </div>
+              {scriptSource && (
+                <div className="cw-script-requests" role="group" aria-label={t("script.assistant")}>
+                  {(["adapt", "review"] as const).map(task =>
+                    task === "adapt" && lockedIds.has(scriptSource.nodeId) ? null : (
+                      <button
+                        type="button"
+                        key={task}
+                        disabled={referenceDisabled || chat.changing}
+                        title={t(`script.${task}Prompt`)}
+                        onClick={() => void confirmPending(editingText(content).length, t(`script.${task}Prompt`))}
+                      >
+                        {t(`script.${task}`)}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
             </div>
           )}
           <ChatReferenceEditor
@@ -809,10 +841,7 @@ export function AssistantPanel({
             onSlashChange={setSlashQuery}
             skillsEnabled={chat.runtimes.find((item) => item.id === value.runtime)?.supportsSkills !== false}
             scope={documentId}
-            value={(() => {
-              const content = referenceContent(value.draft, value.assets.map(asset => asset.id), value.assets, value.draftContent, t);
-              return value.skills?.length && !content.some(part => part.type === "skill") ? [...content, ...value.skills.map(name => ({type: "skill" as const, name}))] : content;
-            })()}
+            value={content}
             assets={chat.referenceAssets}
             previews={assetPreviews}
             options={mentionOptions}
@@ -943,6 +972,7 @@ export function AssistantPanel({
             />
             <SkillPicker
               projectId={documentId}
+              onCatalog={setSkills}
               selected={value.skills ?? []}
               slashQuery={slashQuery}
               disabled={locked || chat.runtimes.find((item) => item.id === value.runtime)?.supportsSkills === false}
