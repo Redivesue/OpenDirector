@@ -271,8 +271,8 @@ async function checkTextNode(resizeZoom) {
     const item = client.snapshot.canvasItems.find((item) => item.id === itemId);
     await client.command("canvas.update", { itemId, locked: true }, [objectVersion("canvas_item", item)]);
   }, fixture);
-  await page.waitForTimeout(500);
   await node.click();
+  await handle.waitFor({ state: "detached" });
   assert.equal(await handle.count(), 0, "Selected locked cards have no resize grip");
   await display.dblclick({ position: { x: 60, y: 35 } });
   assert.equal(await inline.count(), 0, "Locked card rejects source editing");
