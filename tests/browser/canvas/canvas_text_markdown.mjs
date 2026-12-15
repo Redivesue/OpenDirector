@@ -310,15 +310,18 @@ async function checkScreenplay() {
   assert.ok(created.ok());
   await page.goto(base + "/ai-tool/ai-canvas/" + id);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const original = "# 末班车\n\n## 场1 夜 内 候车厅\n出场：林夏、陈舟\n△ 林夏抹开玻璃窗上的雾。\n林夏（轻声）：你听，火车来了。\n陈舟：再等一班吧。\n\n## 场2 夜 外 站台\n出场：林夏\n△ 广播声响起。\n广播（VO）：请旅客上车。\n△ 林夏跳上车，转身贴着玻璃望向站台。\n林夏：别忘了给我写信。\n△ 车门合上。";
+  const original = "# 末班车\n\n    ```\n\n## 场1 夜 内 候车厅\n出场：林夏、陈舟\n△ 林夏抹开玻璃窗上的雾。\n林夏（轻声）：你听，火车来了。\n陈舟：再等一班吧。\n\n## 场2 夜 外 站台\n出场：林夏\n△ 广播声响起。\n广播（VO）：请旅客上车。\n△ 林夏跳上车，转身贴着玻璃望向站台。\n林夏：别忘了给我写信。\n△ 车门合上。";
   await page.getByLabel("Choose local asset files", { exact: true }).setInputFiles({
     name: "Last train.txt", mimeType: "text/plain", buffer: Buffer.from("Two friends part ways at the station."),
   });
   const chat = page.locator(".cw-assistant-panel .cw-chat-reference-editor");
-  await page.locator(".cw-text-display").click();
-  await button("Expand editor").click();
-  await button("Script").click();
-  await button("Script assistant").click();
+  const reopenAssistant = async () => {
+    await page.locator(".cw-text-display").click();
+    await button("Expand editor").click();
+    await button("Script").click();
+    await button("Script assistant").click();
+  };
+  await reopenAssistant();
   const checkSkill = async (language, otherLanguage) => {
     await page.locator(".cw-assistant-panel .cw-skill-trigger").click();
     const option = page.locator(".cw-skill-options [role=option]").filter({ hasText: "screenplay" });
@@ -329,13 +332,37 @@ async function checkScreenplay() {
     assert.equal(await description.getAttribute("title"), text);
     await page.locator(".cw-assistant-panel .cw-skill-trigger").click();
   };
+  const undo = process.platform === "darwin" ? "Meta+z" : "Control+z";
+  const chip = chat.locator("[data-reference]");
   await button("Adapt to script").click();
-  await chat.locator("[data-reference]").waitFor();
+  await chip.waitFor();
   assert.match(await chat.innerText(), /same text node/);
-  const premise = JSON.parse(await chat.locator("[data-reference]").getAttribute("data-reference"));
-  await chat.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
-  await chat.locator("[data-reference]").waitFor({ state: "detached" });
+  const premise = JSON.parse(await chip.getAttribute("data-reference"));
+  await chat.press(undo);
+  await chip.waitFor({ state: "detached" });
   assert.doesNotMatch(await chat.innerText(), /same text node/);
+  await reopenAssistant();
+  await button("Adapt to script").waitFor();
+  await chat.click();
+  await chip.waitFor();
+  const existing = await chip.getAttribute("data-reference");
+  assert.equal(JSON.parse(existing).nodeId, premise.nodeId);
+  for (const [action, prompt] of [["Adapt to script", /same text node/], ["Review script", /chat only/]]) {
+    await reopenAssistant();
+    await button("Adapt to script").waitFor();
+    await button("Review script").waitFor();
+    assert.equal(await page.locator(".cw-pending-reference").count(), 0);
+    if (action === "Adapt to script") await page.screenshot({ path: join(tmpdir(), "od-script-reuse.png") });
+    await button(action).click();
+    await chat.getByText(prompt).waitFor();
+    assert.equal(await chip.count(), 1);
+    assert.equal(await chip.getAttribute("data-reference"), existing);
+    await chat.press(undo);
+    assert.doesNotMatch(await chat.innerText(), prompt);
+    assert.equal(await chip.getAttribute("data-reference"), existing);
+  }
+  await chat.press(undo);
+  await chip.waitFor({ state: "detached" });
   await checkSkill(/screenplay/i, /[\p{Script=Han}]/u);
   await page.evaluate(async ({ id, premise, original }) => {
     const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");

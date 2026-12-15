@@ -120,3 +120,18 @@ test("script examples work in both locales, ordinary notes and fenced examples s
     assert.equal(parseScreenplay("    " + example).scenes.length, 0);
   }
 });
+
+test("indented code cannot open or close a screenplay fence", () => {
+  for (const marker of ["```", "~~~"]) {
+    for (const indent of ["    ", "\t", "  \t"]) {
+      const source = [
+        "Notes", "", indent + marker, "## Scene 1 INT. STATION",
+        "   " + marker + "md", indent + marker, "## Scene 9 EXAMPLE",
+        "  " + marker, "## 场2 夜 外 站台",
+      ].join("\n");
+      const { scenes } = parseScreenplay(source);
+      assert.deepEqual(scenes.map(scene => scene.number), [1, 2]);
+      assert.equal(source.slice(scenes[1]!.start), "## 场2 夜 外 站台");
+    }
+  }
+});

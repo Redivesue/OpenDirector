@@ -5,7 +5,6 @@ import {
   type AgentRuntime,
   type AssistantModelSelection,
   type ChatAsset,
-  type ChatSkill,
   type ChatMessage,
   type ModelSelections,
 } from "../../backend/chat";
@@ -31,7 +30,7 @@ import { AssistantConversations } from "./AssistantConversations";
 import { AgentPicker } from "./AgentPicker";
 import { ModelPicker } from "./AssistantPickers";
 import { editingText } from "./chatReferenceDOM.ts";
-import { SkillPicker } from "./SkillPicker";
+import { SkillPicker, useSkillCatalog } from "./SkillPicker";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { maskSecrets } from "../canvas/secretText.ts";
 import {
@@ -161,7 +160,7 @@ export function AssistantPanel({
   const editor = useRef<ChatReferenceEditorHandle>(null);
   const assetListAnchor = useRef<HTMLSpanElement>(null);
   const [projectAssetsOpen, setProjectAssetsOpen] = useState(false);
-  const [skills, setSkills] = useState<ChatSkill[]>([]);
+  const skillCatalog = useSkillCatalog(documentId);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
@@ -190,6 +189,9 @@ export function AssistantPanel({
       }
     : null;
   const stagedCount = staged?.items.length ?? 0;
+  const selected = pending?.items.length === 1 ? pending.items[0] : null;
+  const scriptSource = selected?.kind === "text" && !selected.error &&
+    selectedNodes.length === 1 && selectedNodes[0]?.id === selected.nodeId ? selected : null;
   const [checkingReferences, setCheckingReferences] = useState(false);
   const confirming = useRef<AbortController | null>(null);
   // Keep the canvas defaulting new nodes to the model this dialog is using.
@@ -323,8 +325,8 @@ export function AssistantPanel({
   }, [value.messages, open, results]);
   useEffect(() => () => confirming.current?.abort(), [pending?.id]);
   useEffect(() => {
-    if (pending && !stagedCount) pendingReferences.cancel();
-  }, [pending, stagedCount, pendingReferences.cancel]);
+    if (pending && !stagedCount && !scriptSource) pendingReferences.cancel();
+  }, [pending, stagedCount, scriptSource, pendingReferences.cancel]);
   const confirmPending = async (end: number, instruction?: string) => {
     if (!staged || referenceDisabled || confirming.current) return;
     const batch = staged,
@@ -343,25 +345,27 @@ export function AssistantPanel({
         batch.items,
       );
     try {
-      pendingReferenceInsertion("", 0, batch.items);
+      if (batch.items.length) pendingReferenceInsertion("", 0, batch.items);
       setCheckingReferences(true);
       chat.setError("");
       if (!(await onPrepareReferences()) || !unchanged()) return;
-      await chat.addNodes(
-        batch.items.map((item) => item.node),
-        abort.signal,
-        (assets) => {
-          if (!unchanged()) return false;
-          const skill = instruction && currentRuntime?.supportsSkills !== false &&
-            !before.skills?.length && skills.some(item => item.source === "builtin" && item.name === "screenplay")
-              ? "screenplay" : undefined;
-          if (!editor.current?.insert(assets, { start: end, end }, !instruction,
-            instruction ? { text: instruction, skill } : undefined))
-            return false;
-          pendingReferences.consume(batch.id);
-          return true;
-        },
-      );
+      const insert = (assets: ReferenceAsset[]) => {
+        if (!unchanged()) return false;
+        const skill = instruction && currentRuntime?.supportsSkills !== false &&
+          !before.skills?.length && skillCatalog.skills.some(
+            item => item.source === "builtin" && item.name === "screenplay",
+          ) ? "screenplay" : undefined;
+        if (!editor.current?.insert(assets, { start: end, end }, !instruction,
+          instruction ? { text: instruction, skill } : undefined))
+          return false;
+        pendingReferences.consume(batch.id);
+        return true;
+      };
+      if (batch.items.length) {
+        await chat.addNodes(batch.items.map(item => item.node), abort.signal, insert);
+      } else if (instruction && scriptSource) {
+        insert([]);
+      }
     } catch (error) {
       if (!abort.signal.aborted && pendingReferences.isCurrent(batch.id))
         chat.setError(
@@ -381,8 +385,6 @@ export function AssistantPanel({
   const content = value.skills?.length && !draft.some(part => part.type === "skill")
     ? [...draft, ...value.skills.map(name => ({ type: "skill" as const, name }))]
     : draft;
-  const scriptSource = staged?.items.length === 1 && selectedNodes.length === 1 &&
-    staged.items[0]?.kind === "text" && !staged.items[0].error ? staged.items[0] : null;
   const mentionOptions = open
     ? referenceCandidates(visibleNodes, [])
     : [];
@@ -773,23 +775,27 @@ export function AssistantPanel({
             void chat.send();
           }}
         >
-          {stagedCount > 0 && staged && (
+          {staged && (stagedCount > 0 || scriptSource) && (
             <div
               className="cw-pending-references"
               data-pending-references
-              aria-label={t("assistant.panel.pendingAria")}
+              aria-label={t(stagedCount ? "assistant.panel.pendingAria" : "script.assistant")}
               aria-busy={checkingReferences || chat.adding}
             >
               <div className="cw-pending-reference-heading">
-                <span role="status">
-                  {t("assistant.panel.pendingCount", { count: staged.items.length })} ·{" "}
-                  {referenceDisabled
-                    ? t("assistant.panel.pendingDisabled")
-                    : t("assistant.panel.pendingHint")}
+                <span role="status" title={stagedCount ? undefined : scriptSource?.title}>
+                  {stagedCount ? (
+                    <>
+                      {t("assistant.panel.pendingCount", { count: stagedCount })} ·{" "}
+                      {referenceDisabled
+                        ? t("assistant.panel.pendingDisabled")
+                        : t("assistant.panel.pendingHint")}
+                    </>
+                  ) : scriptSource?.title}
                 </span>
                 <button
                   type="button"
-                  aria-label={t("assistant.panel.pendingCancel")}
+                  aria-label={t(stagedCount ? "assistant.panel.pendingCancel" : "common.close")}
                   onClick={pendingReferences.cancel}
                 >
                   <CanvasIcon name="close" size={16} />
@@ -972,7 +978,7 @@ export function AssistantPanel({
             />
             <SkillPicker
               projectId={documentId}
-              onCatalog={setSkills}
+              catalog={skillCatalog}
               selected={value.skills ?? []}
               slashQuery={slashQuery}
               disabled={locked || chat.runtimes.find((item) => item.id === value.runtime)?.supportsSkills === false}

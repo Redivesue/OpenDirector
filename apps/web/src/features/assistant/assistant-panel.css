@@ -45,6 +45,11 @@
   font-size: 12px;
   line-height: 1.6;
 }
+.cw-pending-reference-heading > span[title] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .cw-pending-reference-heading button {
   display: grid;
   flex-shrink: 0;

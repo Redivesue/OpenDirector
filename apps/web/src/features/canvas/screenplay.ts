@@ -50,7 +50,7 @@ export function parseScreenplay(source: string) {
     const start = offset;
     offset += raw.length + 1;
     const line = raw.trim();
-    const marker = /^(\x60{3,}|~{3,})/.exec(line)?.[1];
+    const marker = /^ {0,3}(\x60{3,}|~{3,})/.exec(raw)?.[1];
     const scene = scenes.at(-1);
     if (fence || marker) {
       if (!fence) fence = marker!;
