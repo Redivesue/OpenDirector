@@ -58,7 +58,7 @@ export function parseScreenplay(source: string) {
       scene?.lines.push({ kind: "note", text: raw });
       continue;
     }
-    if (!line || /^(?: {4}|\t)/.test(raw)) {
+    if (!line || /^(?: {4}| {0,3}\t)/.test(raw)) {
       if (line) scene?.lines.push({ kind: "note", text: raw });
       continue;
     }

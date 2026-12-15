@@ -123,9 +123,10 @@ test("script examples work in both locales, ordinary notes and fenced examples s
 
 test("indented code cannot open or close a screenplay fence", () => {
   for (const marker of ["```", "~~~"]) {
-    for (const indent of ["    ", "\t", "  \t"]) {
+    for (const indent of ["    ", "\t", " \t", "  \t", "   \t"]) {
       const source = [
-        "Notes", "", indent + marker, "## Scene 1 INT. STATION",
+        "Notes", "", indent + marker, indent + "## Scene 8 SAMPLE",
+        indent + marker, "", "## Scene 1 INT. STATION",
         "   " + marker + "md", indent + marker, "## Scene 9 EXAMPLE",
         "  " + marker, "## 场2 夜 外 站台",
       ].join("\n");
