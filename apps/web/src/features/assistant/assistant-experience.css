@@ -222,10 +222,10 @@
   color: var(--chat-text);
 }
 .cw-assistant-composer .cw-chat-reference-editor {
-  min-height: 78px;
+  min-height: calc(78px - var(--pending-space, 0px));
 }
 .cw-assistant-panel .cw-assistant-composer .cw-chat-reference-editor {
-  min-height: 78px;
+  min-height: calc(78px - var(--pending-space, 0px));
 }
 .cw-chat-markdown strong {
   font-weight: 600;

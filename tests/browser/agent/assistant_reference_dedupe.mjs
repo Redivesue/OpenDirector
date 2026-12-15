@@ -71,10 +71,20 @@ try {
   await page.waitForTimeout(1000);
   await page.mouse.click(400, 800);
   await page.waitForTimeout(500);
+  const composer = panel.locator(".cw-assistant-composer");
+  const height = () => composer.evaluate(el => el.getBoundingClientRect().height);
+  const initialHeight = await height();
   await textNode.click();
   await tray.waitFor();
   assert.equal(await trayItems.count(), 1, "a text node is staged once");
-  await editor.click();
+  assert.equal(await editor.evaluate(el => el === document.activeElement), false);
+  assert.equal(await tray.getByRole("button", { name: "Adapt to script" }).count(), 0);
+  await tray.locator("summary").press("Enter");
+  await tray.getByRole("button", { name: "Adapt to script" }).waitFor();
+  await tray.locator("summary").press("Enter");
+  assert.equal(await height(), initialHeight, "previewing text preserves the composer height");
+  assert.equal(await chips.count(), 0);
+  await editor.click({ position: { x: 150, y: 12 } });
   await chips.first().waitFor();
   await tray.waitFor({ state: "detached" });
   assert.equal(await chips.count(), 1, "the text node is inserted as a single chip");
@@ -106,9 +116,18 @@ try {
   await page.mouse.click(400, 800);
   await page.waitForTimeout(500);
 
+  const draftHeight = await height();
   await node.click();
   await tray.waitFor();
   assert.equal(await trayItems.count(), 1, "an unreferenced node is staged once");
+  assert.equal(await height(), draftHeight, "previewing an image preserves the composer height");
+  assert.equal(await chips.count(), 1);
+  assert.equal(await tray.locator(".cw-script-requests").count(), 0);
+  await page.keyboard.press("Escape");
+  await tray.waitFor({ state: "hidden" });
+  assert.equal(await chips.count(), 1);
+  await node.click();
+  await tray.waitFor();
 
   await editor.click();
   await chips.nth(1).waitFor();
