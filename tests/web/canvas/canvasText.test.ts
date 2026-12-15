@@ -121,6 +121,16 @@ test("script examples work in both locales, ordinary notes and fenced examples s
   }
 });
 
+test("inline backticks do not hide scenes and fence info respects the marker", () => {
+  const { scenes } = parseScreenplay([
+    "```INT. NIGHT```", "", "## Scene 1 INT. STATION",
+    "   ````md`example`", "## 场2 日 外 站台",
+    "~~~md`example`", "## Scene 8 SAMPLE", "~~~",
+    "````markdown", "## Scene 9 SAMPLE", "````", "## Scene 3 EXT. ROAD",
+  ].join("\n"));
+  assert.deepEqual(scenes.map(scene => scene.number), [1, 2, 3]);
+});
+
 test("indented code cannot open or close a screenplay fence", () => {
   for (const marker of ["```", "~~~"]) {
     for (const indent of ["    ", "\t", " \t", "  \t", "   \t"]) {

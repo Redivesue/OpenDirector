@@ -82,6 +82,12 @@ function MentionVideoPreview({
   );
 }
 
+interface DraftInstruction {
+  text: string;
+  skill?: string;
+  refresh?: boolean;
+}
+
 export interface ChatReferenceEditorHandle {
   focus: () => void;
   replaceText: (text: string) => void;
@@ -95,7 +101,7 @@ export interface ChatReferenceEditorHandle {
     assets: ChatAsset[],
     range?: Caret,
     deduplicate?: boolean,
-    instruction?: { text: string; skill?: string },
+    instruction?: DraftInstruction,
   ) => boolean;
 }
 interface Props {
@@ -479,11 +485,11 @@ export function ChatReferenceEditor({
     added: ReferenceAsset[],
     at = rangeRef.current ?? caret(),
     deduplicate = false,
-    instruction?: { text: string; skill?: string },
+    instruction?: DraftInstruction,
   ) {
     try {
       const next = referenceInsertion(
-        current.current,
+        instruction?.refresh ? currentReferences(current.current, added) : current.current,
         at,
         added,
         latest.current.assets,

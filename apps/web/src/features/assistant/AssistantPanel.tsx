@@ -65,6 +65,8 @@ import { useT } from "../../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../../i18n/types.ts";
 import { AssetMedia } from "../library/useAssetMedia.tsx";
 
+type ScriptTask = "adapt" | "review";
+
 const UNUSABLE_RUNTIME = new Set(["not_installed", "needs_login", "needs_configuration", "unsupported_version"]);
 
 function kindOf(asset: ChatAsset) {
@@ -192,6 +194,14 @@ export function AssistantPanel({
   const selected = pending?.items.length === 1 ? pending.items[0] : null;
   const scriptSource = selected?.kind === "text" && !selected.error &&
     selectedNodes.length === 1 && selectedNodes[0]?.id === selected.nodeId ? selected : null;
+  const [updateRequest, setUpdateRequest] = useState<{
+    batchId: string;
+    task: ScriptTask;
+    assetId: string;
+    fingerprint: string;
+  } | null>(null);
+  const update = updateRequest && updateRequest.batchId === pending?.id && scriptSource &&
+    !(updateRequest.task === "adapt" && lockedIds.has(scriptSource.nodeId)) ? updateRequest : null;
   const [checkingReferences, setCheckingReferences] = useState(false);
   const confirming = useRef<AbortController | null>(null);
   // Keep the canvas defaulting new nodes to the model this dialog is using.
@@ -213,8 +223,8 @@ export function AssistantPanel({
   const latestReply = value.messages.at(-1);
   const showSuggestions = open && !locked && !chat.changing && !chat.sending &&
     chat.canSend && !pending && latestReply?.status === "complete";
-  const latest = useRef({ value, selectedNodes, open, showSuggestions });
-  latest.current = { value, selectedNodes, open, showSuggestions };
+  const latest = useRef({ value, selectedNodes, open, showSuggestions, lockedIds });
+  latest.current = { value, selectedNodes, open, showSuggestions, lockedIds };
   const currentRuntime = chat.runtimes.find((item) => item.id === (value.runtime ?? "default"));
   const missingAgentModel = needsAgentModel(chat.loaded, currentRuntime, !!chat.agent);
   const referenceDisabled =
@@ -327,8 +337,10 @@ export function AssistantPanel({
   useEffect(() => {
     if (pending && !stagedCount && !scriptSource) pendingReferences.cancel();
   }, [pending, stagedCount, scriptSource, pendingReferences.cancel]);
-  const confirmPending = async (end: number, instruction?: string) => {
+  const confirmPending = async (end: number, task?: ScriptTask) => {
     if (!staged || referenceDisabled || confirming.current) return;
+    const instruction = task && t(`script.${task}Prompt`);
+    const items = task && scriptSource ? [scriptSource] : staged.items;
     const batch = staged,
       before = latest.current.value;
     const abort = new AbortController();
@@ -339,33 +351,41 @@ export function AssistantPanel({
       pendingReferences.isCurrent(batch.id) &&
       latest.current.value.draft === before.draft &&
       latest.current.value.draftContent === before.draftContent &&
+      !(task === "adapt" && scriptSource && latest.current.lockedIds.has(scriptSource.nodeId)) &&
       sameStagedPendingReferences(
         latest.current.selectedNodes,
-        referencedNodeIds,
-        batch.items,
+        task ? new Set() : referencedNodeIds,
+        items,
       );
     try {
-      if (batch.items.length) pendingReferenceInsertion("", 0, batch.items);
+      pendingReferenceInsertion("", 0, items);
       setCheckingReferences(true);
       chat.setError("");
       if (!(await onPrepareReferences()) || !unchanged()) return;
       const insert = (assets: ReferenceAsset[]) => {
         if (!unchanged()) return false;
+        const source = assets[0];
+        const refresh = task && source && before.draftContent?.some(part =>
+          part.type === "reference" && part.binding !== "asset" && part.nodeId === source.nodeId &&
+          (part.assetId !== source.id || !part.fingerprint || !fingerprintMatches(source, part.fingerprint)),
+        );
+        if (refresh && (update?.task !== task || update.assetId !== source.id ||
+          update.fingerprint !== source.fingerprint)) {
+          setUpdateRequest({ batchId: batch.id, task, assetId: source.id, fingerprint: source.fingerprint });
+          return false;
+        }
         const skill = instruction && currentRuntime?.supportsSkills !== false &&
           !before.skills?.length && skillCatalog.skills.some(
             item => item.source === "builtin" && item.name === "screenplay",
           ) ? "screenplay" : undefined;
-        if (!editor.current?.insert(assets, { start: end, end }, !instruction,
-          instruction ? { text: instruction, skill } : undefined))
+        const added = batch.items.length || refresh ? assets : [];
+        if (!editor.current?.insert(added, { start: end, end }, !instruction || !!refresh,
+          instruction ? { text: instruction, skill, refresh } : undefined))
           return false;
         pendingReferences.consume(batch.id);
         return true;
       };
-      if (batch.items.length) {
-        await chat.addNodes(batch.items.map(item => item.node), abort.signal, insert);
-      } else if (instruction && scriptSource) {
-        insert([]);
-      }
+      await chat.addNodes(items.map(item => item.node), abort.signal, insert);
     } catch (error) {
       if (!abort.signal.aborted && pendingReferences.isCurrent(batch.id))
         chat.setError(
@@ -824,14 +844,29 @@ export function AssistantPanel({
               </div>
               {scriptSource && (
                 <div className="cw-script-requests" role="group" aria-label={t("script.assistant")}>
-                  {(["adapt", "review"] as const).map(task =>
+                  {update ? (
+                    <>
+                      <span role="status">{t("script.versionChanged")}</span>
+                      <button
+                        type="button"
+                        className="cw-script-update"
+                        disabled={referenceDisabled || chat.changing}
+                        onClick={() => void confirmPending(editingText(content).length, update.task)}
+                      >
+                        {t("script.updateReference")}
+                      </button>
+                      <button type="button" disabled={checkingReferences} onClick={() => setUpdateRequest(null)}>
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (["adapt", "review"] as const).map(task =>
                     task === "adapt" && lockedIds.has(scriptSource.nodeId) ? null : (
                       <button
                         type="button"
                         key={task}
                         disabled={referenceDisabled || chat.changing}
                         title={t(`script.${task}Prompt`)}
-                        onClick={() => void confirmPending(editingText(content).length, t(`script.${task}Prompt`))}
+                        onClick={() => void confirmPending(editingText(content).length, task)}
                       >
                         {t(`script.${task}`)}
                       </button>

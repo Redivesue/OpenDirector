@@ -740,14 +740,35 @@ try {
   const review = panel.getByRole("button", { name: "审稿", exact: true });
   await review.waitFor();
   await editor.click();
-  const reference = JSON.parse(await editor.locator("[data-reference]").getAttribute("data-reference"));
+  const chip = editor.locator("[data-reference]");
+  const originalChip = await chip.getAttribute("data-reference");
+  const updatedScript = script.replace("明天见", "周日见");
+  await page.keyboard.insertText("请重点看时间。");
+  await page.locator(".cw-script-card").click();
+  await page.getByRole("button", { name: "展开编辑", exact: true }).click();
+  await page.getByRole("button", { name: "编辑本场", exact: true }).click();
+  await page.locator(".cw-text-window textarea").fill(updatedScript);
+  await page.getByRole("button", { name: "剧本", exact: true }).click();
+  await page.getByRole("button", { name: "剧本助手", exact: true }).click();
+  await review.click();
+  const update = panel.getByRole("button", { name: "更新引用并继续", exact: true });
+  await update.waitFor();
+  const pending = panel.locator("[data-pending-references]");
+  await pending.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await chip.getAttribute("data-reference"), originalChip);
+  assert.doesNotMatch(await editor.innerText(), /审阅引用的剧本/);
+  await review.click();
+  await update.click();
+  await editor.getByText(/审阅引用的剧本/).waitFor();
+  assert.match(await editor.innerText(), /请重点看时间/);
+  assert.equal(await chip.count(), 1);
+  const reference = JSON.parse(await chip.getAttribute("data-reference"));
+  assert.equal(reference.nodeId, JSON.parse(originalChip).nodeId);
+  assert.notEqual(reference.assetId, JSON.parse(originalChip).assetId);
   const projectPath = `/creation/projects/${projectId}`;
   const beforeReview = await api(projectPath);
   const item = beforeReview.canvasItems.find((node) => node.id === reference.nodeId);
   assert.equal(item.binding.objectRef.assetId, reference.assetId);
-  await openScript();
-  await review.click();
-  await editor.getByText(/审阅引用的剧本/).waitFor();
   await send.click();
   const reviewed = await until(() => api(path), (state) => state.messages.length === 2 &&
     state.messages[1].status === "complete" && !state.activeTurnId, "Complete the screenplay review");
@@ -768,7 +789,7 @@ try {
   assert.deepEqual(afterReview.jobs, beforeReview.jobs);
   const content = await fetch(`${base}/api${projectPath}/assets/${reference.assetId}/content`, { headers });
   assert.equal(content.status, 200);
-  assert.equal(await content.text(), script);
+  assert.equal(await content.text(), updatedScript);
 
   assert.deepEqual(errors, []);
   console.log(

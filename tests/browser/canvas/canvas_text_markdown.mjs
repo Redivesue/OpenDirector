@@ -310,7 +310,7 @@ async function checkScreenplay() {
   assert.ok(created.ok());
   await page.goto(base + "/ai-tool/ai-canvas/" + id);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const original = "# 末班车\n\n    ```\n\n## 场1 夜 内 候车厅\n出场：林夏、陈舟\n△ 林夏抹开玻璃窗上的雾。\n林夏（轻声）：你听，火车来了。\n陈舟：再等一班吧。\n\n## 场2 夜 外 站台\n出场：林夏\n△ 广播声响起。\n广播（VO）：请旅客上车。\n△ 林夏跳上车，转身贴着玻璃望向站台。\n林夏：别忘了给我写信。\n△ 车门合上。";
+  const original = "# 末班车\n\n```INT. NIGHT```\n\n    ```\n\n## 场1 夜 内 候车厅\n出场：林夏、陈舟\n△ 林夏抹开玻璃窗上的雾。\n林夏（轻声）：你听，火车来了。\n陈舟：再等一班吧。\n\n## 场2 夜 外 站台\n出场：林夏\n△ 广播声响起。\n广播（VO）：请旅客上车。\n△ 林夏跳上车，转身贴着玻璃望向站台。\n林夏：别忘了给我写信。\n△ 车门合上。";
   await page.getByLabel("Choose local asset files", { exact: true }).setInputFiles({
     name: "Last train.txt", mimeType: "text/plain", buffer: Buffer.from("Two friends part ways at the station."),
   });
@@ -361,8 +361,6 @@ async function checkScreenplay() {
     assert.doesNotMatch(await chat.innerText(), prompt);
     assert.equal(await chip.getAttribute("data-reference"), existing);
   }
-  await chat.press(undo);
-  await chip.waitFor({ state: "detached" });
   await checkSkill(/screenplay/i, /[\p{Script=Han}]/u);
   await page.evaluate(async ({ id, premise, original }) => {
     const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");
@@ -374,6 +372,18 @@ async function checkScreenplay() {
   }, { id, premise, original });
   const card = page.locator(".cw-script-card");
   await card.waitFor();
+  await card.click();
+  await button("Expand editor").click();
+  await button("Script assistant").click();
+  await button("Adapt to script").click();
+  await button("Update reference and continue").click();
+  await chat.getByText(/same text node/).waitFor();
+  assert.notEqual(JSON.parse(await chip.getAttribute("data-reference")).assetId, premise.assetId);
+  await chat.press(undo);
+  assert.equal(await chip.getAttribute("data-reference"), existing);
+  assert.doesNotMatch(await chat.innerText(), /same text node/);
+  await chat.press(undo);
+  await chip.waitFor({ state: "detached" });
   assert.match(await card.innerText(), /2 scenes/);
   await card.click();
   await button("Expand editor").click();
@@ -434,6 +444,21 @@ async function checkScreenplay() {
   assert.equal(await saved.text(), expected);
   assert.equal(project.jobs.length, 0);
   await page.screenshot({ path: join(tmpdir(), "od-script-chat.png") });
+  await page.evaluate(async ({ id, itemId }) => {
+    const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");
+    const client = creationClient(id);
+    await client.refresh();
+    const item = client.snapshot.canvasItems.find(node => node.id === itemId);
+    await client.command("canvas.update", { itemId, locked: true }, [objectVersion("canvas_item", item)]);
+  }, { id, itemId: ref.nodeId });
+  await card.click();
+  await button("展开编辑").click();
+  await win.locator(".cw-text-window-locked").waitFor();
+  assert.equal(await button("编辑本场").count(), 0);
+  assert.equal(await button("添加一场").count(), 0);
+  await button("剧本助手").click();
+  await button("审稿").waitFor();
+  assert.equal(await button("改成剧本").count(), 0);
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Screenplay views, selection, bilingual editing and saved chat reference passed");

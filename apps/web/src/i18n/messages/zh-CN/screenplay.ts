@@ -25,6 +25,8 @@ export const screenplay = {
   "script.noCast": "这场还没有出场名单",
   "script.adapt": "改成剧本",
   "script.review": "审稿",
+  "script.versionChanged": "正文已修改，草稿仍引用旧版。要换成最新保存的版本吗？",
+  "script.updateReference": "更新引用并继续",
   "script.adaptPrompt":
     "请把引用的文本改写成可拍摄的分场剧本，保留情节、人物关系和原有对白。用 Markdown，每场以“## 场1 夜 内 地点”这样的场头开头，依次写“出场：人物”、“△ 动作”、“角色（语气）：对白”。先核对引用版本，再将新版本写回这个文本节点。若正文已变或节点被锁定，请停止并说明。只处理文字。",
   "script.reviewPrompt":

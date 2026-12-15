@@ -27,6 +27,8 @@ export const screenplay = {
   "script.noCast": "This scene has no cast list",
   "script.adapt": "Adapt to script",
   "script.review": "Review script",
+  "script.versionChanged": "The text has changed since you added it to the draft. Use the latest saved version?",
+  "script.updateReference": "Update reference and continue",
   "script.adaptPrompt":
     "Adapt the referenced text into a shootable screenplay. Preserve the plot, relationships and existing dialogue. Use Markdown with numbered headings like “## Scene 1 INT. LOCATION – NIGHT”, then “Cast: names”, “△ Action” and “Name (delivery): dialogue” on separate lines. Check the referenced version before writing a new version back to the same text node. Stop and explain if it changed or is locked. Text only.",
   "script.reviewPrompt":

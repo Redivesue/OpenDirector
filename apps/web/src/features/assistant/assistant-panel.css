@@ -1054,6 +1054,16 @@
   border-radius: 7px;
   cursor: pointer;
 }
+.cw-script-requests [role="status"] {
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--chat-text);
+}
+.cw-script-requests .cw-script-update {
+  background: #6652c5;
+  color: white;
+}
 .cw-script-requests button:hover:not(:disabled) {
   border-color: #9588f6;
 }

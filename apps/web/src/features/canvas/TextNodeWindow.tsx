@@ -191,7 +191,7 @@ export function TextNodeWindow({
             locked={locked}
             onEdit={editScene}
             onAdd={addScene}
-            onAssistant={!locked && text.trim() ? onAssistant : undefined}
+            onAssistant={text.trim() ? onAssistant : undefined}
           />
         ) : mode === "preview" || readOnly ? (
           <div
