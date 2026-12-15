@@ -98,7 +98,7 @@
   border-radius: clamp(16px, 2cqi, 22px);
 }
 [data-workspace-mode="agent"] .cw-assistant-panel .cw-chat-reference-editor {
-  min-height: calc(clamp(48px, 8vh, 88px) - var(--pending-space, 0px));
+  min-height: clamp(48px, 8vh, 88px);
   font-size: 15px;
 }
 [data-workspace-mode="agent"] .cw-assistant-panel .chat-picker-trigger {
