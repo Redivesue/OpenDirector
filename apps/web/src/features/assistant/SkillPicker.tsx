@@ -40,11 +40,17 @@ export function SkillPicker({
   const slash = slashQuery !== null && !dismissed;
   const open = !disabled && (manual || slash);
   const search = slash ? (slashQuery ?? "") : query;
-  const shown = skills.filter((skill) =>
-    `${skill.name} ${skill.description}`
-      .toLowerCase()
-      .includes(search.toLowerCase()),
-  );
+  const shown = skills
+    .map((skill) =>
+      skill.source === "builtin" && skill.name === "screenplay"
+        ? { ...skill, description: t("script.skillDescription") }
+        : skill,
+    )
+    .filter((skill) =>
+      `${skill.name} ${skill.description}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+    );
   const index = Math.min(active, Math.max(0, shown.length - 1));
 
   useEffect(() => {

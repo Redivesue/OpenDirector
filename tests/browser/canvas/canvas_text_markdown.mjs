@@ -319,6 +319,16 @@ async function checkScreenplay() {
   await button("Expand editor").click();
   await button("Script").click();
   await button("Script assistant").click();
+  const checkSkill = async (language, otherLanguage) => {
+    await page.locator(".cw-assistant-panel .cw-skill-trigger").click();
+    const option = page.locator(".cw-skill-options [role=option]").filter({ hasText: "screenplay" });
+    const description = option.locator("small");
+    const text = await description.innerText();
+    assert.match(text, language);
+    assert.doesNotMatch(text, otherLanguage);
+    assert.equal(await description.getAttribute("title"), text);
+    await page.locator(".cw-assistant-panel .cw-skill-trigger").click();
+  };
   await button("Adapt to script").click();
   await chat.locator("[data-reference]").waitFor();
   assert.match(await chat.innerText(), /same text node/);
@@ -326,6 +336,7 @@ async function checkScreenplay() {
   await chat.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
   await chat.locator("[data-reference]").waitFor({ state: "detached" });
   assert.doesNotMatch(await chat.innerText(), /same text node/);
+  await checkSkill(/screenplay/i, /[\p{Script=Han}]/u);
   await page.evaluate(async ({ id, premise, original }) => {
     const { creationClient, objectVersion } = await import("/src/backend/creationClient.ts");
     const client = creationClient(id);
@@ -386,6 +397,7 @@ async function checkScreenplay() {
   await button("审稿").click();
   await chat.locator("[data-reference]").waitFor();
   assert.match(await chat.innerText(), /审阅引用的剧本/);
+  await checkSkill(/剧本/, /[a-z]/i);
   const ref = JSON.parse(await chat.locator("[data-reference]").getAttribute("data-reference"));
   const project = await (await page.request.get(url, { headers })).json();
   assert.equal(ref.nodeId, premise.nodeId);
