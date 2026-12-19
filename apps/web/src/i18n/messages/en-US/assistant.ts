@@ -58,6 +58,7 @@ export const assistant = {
   "assistant.panel.trace": "Trace",
   "assistant.panel.welcomeBody":
     "Describe a story, or type @ to add image, video, audio and text references.",
+  "assistant.panel.placeDocument": "Place original on canvas",
   "assistant.panel.composer": "Chat input",
   "assistant.panel.dropHint": "Release to add reference material",
   "assistant.panel.selectFiles": "Choose conversation reference files",

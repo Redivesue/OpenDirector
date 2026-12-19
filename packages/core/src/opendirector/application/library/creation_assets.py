@@ -11,6 +11,7 @@ from threading import Lock
 from time import monotonic
 from uuid import UUID, uuid5
 
+from opendirector.application.library.document_text import document_text
 from opendirector.media.csv_reader import read_csv
 from opendirector.media.docx import read_docx
 from opendirector.media.xlsx import read_xlsx
@@ -261,13 +262,18 @@ class CreationAssets:
         except ContractError:
             raise ProjectError('素材不在当前工程中。', 404) from None
 
-    def read_text(self, project_id, asset_id):
+    def read_text(self, project_id, asset_id, *, canvas=False):
+        ends = [0] if canvas else None
+        result = self._read_text(project_id, asset_id, ends)
+        return document_text(result, ends) if canvas and isinstance(result, dict) else result
+
+    def _read_text(self, project_id, asset_id, ends):
         stream, asset = self.open_media(project_id, asset_id)
         with stream:
             if asset.kind in ('file', 'text') and asset.name.lower().endswith('.csv'):
                 return read_csv(stream, asset.metadata.size)
             if asset.kind == 'file' and asset.name.lower().endswith('.docx'):
-                return read_docx(stream, asset.metadata.size)
+                return read_docx(stream, asset.metadata.size, paragraph_ends=ends)
             if asset.kind == 'file' and asset.name.lower().endswith('.xlsx'):
                 return read_xlsx(stream, asset.metadata.size)
             if asset.kind != 'text' or asset.metadata.size > 65536:

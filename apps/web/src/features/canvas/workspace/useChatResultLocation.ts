@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { getEditingState } from "../../../backend/editSession.ts";
 import type { Asset } from "../../../contracts/generated.ts";
-import { creationClient, currentAsset, visibleItems } from "../../../backend/creationClient.ts";
+import type { ChatAsset } from "../../../backend/chat.ts";
+import { request } from "../../../backend/api.ts";
+import { creationClient, creationPath, currentAsset, objectVersion, visibleItems } from "../../../backend/creationClient.ts";
 import { findAssetItem, showExistingItem, showNewAssetItem } from "../canvasAssetPlacement.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 
 export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: () => boolean | Promise<boolean>) {
-  const [destination, setDestination] = useState<{ projectId: string; itemId: string; assetId?: string } | null>(null);
+  const [destination, setDestination] = useState<{ projectId: string; itemId: string; assetId?: string; created?: boolean } | null>(null);
   const queue = useRef(Promise.resolve());
   const { doc, canvasVisible, workspaceMode } = rt;
 
@@ -28,10 +30,10 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     }
     const node = doc.nodes.find(candidate => candidate.id === item.id);
     if (!node) {
-      if (!destination.assetId) setDestination(null);
+      if (!destination.assetId && !destination.created) setDestination(null);
       return;
     }
-    if (destination.assetId) rt.selectAndFocus(node);
+    if (destination.assetId || destination.created) rt.selectAndFocus(node);
     else if (rt.selected.length === 1 && rt.selected[0] === item.id) rt.selectionPresentation.fitSelection();
     else {
       setDestination(null);
@@ -66,11 +68,11 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     showOnCanvas(itemId, saved.id);
   };
 
-  const showOnCanvas = (itemId: string, assetId?: string) => {
+  const showOnCanvas = (itemId: string, assetId?: string, created = false) => {
     rt.setPanel(null);
     rt.changeWorkspaceMode("canvas");
     if (rt.assistantLayout.mobile) rt.setAssistantOpen(false);
-    setDestination({ projectId: doc.id, itemId, assetId });
+    setDestination({ projectId: doc.id, itemId, assetId, created });
   };
 
   const locateCanvasItem = async (itemId: string) => {
@@ -91,5 +93,29 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     queue.current = next.catch(() => {});
     return next;
   };
-  return { viewChatResult, locateCanvasItem };
+  const placeDocument = async (source: ChatAsset) => {
+    const active = () => rt.mounted.current && !rt.switchPending.current && rt.doc.id === doc.id &&
+      rt.workspaceMode === workspaceMode && getEditingState(doc.id)?.mode !== "preview";
+    if (!active()) return;
+    const client = creationClient(doc.id);
+    await rt.saveQueue.current?.wait();
+    if (!active()) return;
+    const snapshot = await client.refresh();
+    const asset = snapshot.assets.find(item => item.id === source.id);
+    if (!asset || asset.fingerprint !== source.fingerprint)
+      throw new Error(rt.t("canvasNodes.assets.versionChanged"));
+    if (!active()) return;
+    const text = await request<string>(creationPath(doc.id) + "/assets/" + asset.id + "/text?canvas=true");
+    if (!active()) return;
+    const id = crypto.randomUUID();
+    const center = rt.center();
+    const x = client.snapshot.canvasItems.reduce((right, item) =>
+      item.visible && !item.parentId ? Math.max(right, item.position.x + item.width + 48) : right, center.x - 380);
+    await client.command("canvas.show", { item: {
+      id, projectId: doc.id, kind: "text", title: asset.name, width: 760, height: 540,
+      position: { x, y: center.y - 270 }, binding: { role: "empty", manualText: text },
+    } }, [objectVersion("asset", asset)]);
+    if (active()) showOnCanvas(id, undefined, true);
+  };
+  return { viewChatResult, locateCanvasItem, placeDocument };
 }

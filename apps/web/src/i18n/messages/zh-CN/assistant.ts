@@ -57,6 +57,7 @@ export const assistant = {
   "assistant.panel.trace": "轨迹",
   "assistant.panel.welcomeBody":
     "描述故事，或输入 @ 添加图片、视频、音频与文本参考。",
+  "assistant.panel.placeDocument": "将原文放入画布",
   "assistant.panel.composer": "聊天输入框",
   "assistant.panel.dropHint": "松开以添加参考素材",
   "assistant.panel.selectFiles": "选择对话参考文件",

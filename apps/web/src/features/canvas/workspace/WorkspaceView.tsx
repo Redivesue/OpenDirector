@@ -511,7 +511,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     openModelSettings("image");
     return new Promise(resolve => { canvasEntry.current = resolve; });
   }
-  const { viewChatResult, locateCanvasItem } = useChatResultLocation(rt, requestCanvasEntry);
+  const { viewChatResult, locateCanvasItem, placeDocument } = useChatResultLocation(rt, requestCanvasEntry);
 
   const [exampleEntries, setExampleEntries] = useState<ExampleEntry[] | null>(null);
   const [welcomeExampleId, setWelcomeExampleId] = useState<string | null>(null);
@@ -2950,6 +2950,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           onPreviewResult={setPreview}
           onViewResultOnCanvas={viewChatResult}
           onLocateCanvasItem={locateCanvasItem}
+          onPlaceDocument={placeDocument}
           onEditResult={rt.openProjectEditor}
           onModelSelections={setAssistantModels}
           onAgentModel={onAgentModel}

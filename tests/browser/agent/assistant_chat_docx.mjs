@@ -245,6 +245,30 @@ try {
   assert.equal(project.canvasItems.length, 0, "chat document uploads do not create canvas items");
   assert.equal(project.editorDocuments.length, 0, "chat document uploads do not create timelines");
   assert.equal(project.jobs.length, 0, "chat document uploads do not create media tasks");
+  for (const [file, data, mime, expected] of [
+    ["留灯.docx", good, DOCX_MIME, "老林：爸，回家吧。"],
+    [name, sheet(4), type, "| 12 | 07 | 4 |"],
+    [csv, sounds("不能加速"), "text/csv", "| S03 | 07 | 07 | 不能加速 |"],
+  ]) {
+    await select(file, data, mime);
+    const before = await api(assistantPath);
+    const place = panel.getByRole("button", { name: /将原文放入画布/ });
+    await place.dblclick();
+    const snapshot = await until(() => api(projectPath),
+      s => s.canvasItems.some(item => item.title === file), file);
+    const item = snapshot.canvasItems.find(item => item.title === file);
+    assert.equal(item.kind, "text");
+    assert.ok(item.binding.manualText.includes(expected), item.binding.manualText);
+    await page.locator('.react-flow__node[data-id="' + item.id + '"].selected').waitFor();
+    const after = await api(assistantPath);
+    assert.deepEqual(after.assets, before.assets);
+    assert.equal(after.draft, before.draft);
+    assert.equal(after.messages.length, before.messages.length);
+    await removeLast(0);
+  }
+  await page.reload();
+  await page.locator(".react-flow__node-text").first().waitFor();
+  assert.equal((await api(projectPath)).canvasItems.length, 3);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -254,7 +278,8 @@ try {
       removableBeforeSend: true,
       sameNameDistinctFingerprints: true,
       turnReferencesUseSelectedAsset: true,
-      canvasTimelineJobsUnchanged: true,
+      uploadsAloneLeaveCanvasUnchanged: true,
+      placedEditableOriginals: true,
       corruptLocalizedRejected: true,
       nestedOverrideRejected: true,
       rejectedUploadsLeaveNoAsset: true,

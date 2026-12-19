@@ -58,7 +58,7 @@ def _heading_level(paragraph):
     return None
 
 
-def _paragraphs(parent, positions=None):
+def _paragraphs(parent, positions=None, paragraph_ends=None):
     parts = []
     extra_lines = 0
     for number, paragraph in enumerate(parent.findall(W + 'p'), 1):
@@ -74,6 +74,8 @@ def _paragraphs(parent, positions=None):
                 part = (item.text or '') if item.tag == W + 't' else BREAKS[item.tag]
                 parts.append(part)
                 extra_lines += part.count('\n')
+        if paragraph_ends is not None:
+            paragraph_ends.append(number + extra_lines)
         if positions is not None and (level := _heading_level(paragraph)) and any(p.strip() for p in parts[start:]):
             positions.setdefault('headings', []).append({'level': level, 'paragraph': number, 'textLine': first_line})
     return ''.join(parts)
@@ -87,7 +89,7 @@ def _table_rows(table):
     return rows if rows and all(rows) else None
 
 
-def read_docx(stream, size):
+def read_docx(stream, size, *, paragraph_ends=None):
     if size > DOCX_MAX_BYTES:
         raise ProjectError(contract_text('docx_size_limit'), 413, code='docx_size_limit')
     try:
@@ -108,7 +110,7 @@ def read_docx(stream, size):
         raise ProjectError(contract_text('docx_invalid'), 422, code='docx_invalid') from error
 
     positions = {}
-    text = _paragraphs(body, positions)
+    text = _paragraphs(body, positions, paragraph_ends)
     tables = []
     paragraphs = 0
     for block in body:

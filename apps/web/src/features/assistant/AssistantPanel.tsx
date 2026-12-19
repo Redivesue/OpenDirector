@@ -112,6 +112,7 @@ export function AssistantPanel({
   onPreviewResult,
   onViewResultOnCanvas,
   onLocateCanvasItem,
+  onPlaceDocument,
   onEditResult,
 }: {
   documentId: string;
@@ -137,6 +138,7 @@ export function AssistantPanel({
   onOpenProjectTimeline: (itemId: string) => Promise<void>;
   onPreviewResult: (asset: Asset) => void;
   onEditResult: (target: ProjectEditorTarget, signal?: AbortSignal) => Promise<void>;
+  onPlaceDocument: (asset: ChatAsset) => Promise<void>;
   onLocateCanvasItem: (itemId: string) => void;
   onViewResultOnCanvas: (asset: Asset, itemId?: string | null) => Promise<void>;
 }) {
@@ -173,6 +175,7 @@ export function AssistantPanel({
   const skillCatalog = useSkillCatalog(documentId);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const [placing, setPlacing] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [mediaPreview, setMediaPreview] = useState<{assetId: string; anchor: DOMRect} | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -236,6 +239,7 @@ export function AssistantPanel({
   latest.current = { value, selectedNodes, open, showSuggestions, lockedIds };
   const currentRuntime = chat.runtimes.find((item) => item.id === (value.runtime ?? "default"));
   const missingAgentModel = needsAgentModel(chat.loaded, currentRuntime, !!chat.agent);
+  const documents = value.assets.filter(asset => chatDocumentFormat(asset.name));
   const referenceDisabled =
     readOnly || !chat.loaded || chat.adding || checkingReferences || chat.sending;
   const sessionDisabledReason = readOnly ? t("canvas.workspace.preview.mode") : chat.changing
@@ -824,6 +828,28 @@ export function AssistantPanel({
             void chat.send();
           }}
         >
+          {documents.length > 0 && (
+            <div className="cw-document-actions">
+              {documents.map(asset => (
+                <button key={asset.id} type="button" title={asset.name}
+                  disabled={referenceDisabled || chat.changing || !!placing}
+                  onClick={async () => {
+                    setPlacing(asset.id);
+                    try {
+                      await onPlaceDocument(asset);
+                    } catch (error) {
+                      chat.setError(error instanceof Error ? error.message : t("assistant.panel.insertReferenceFailed"));
+                    } finally {
+                      setPlacing(null);
+                    }
+                  }}>
+                  <CanvasIcon name="text" size={15} />
+                  <span>{asset.name}</span>
+                  {t(placing === asset.id ? "assistant.reference.loading" : "assistant.panel.placeDocument")}
+                </button>
+              ))}
+            </div>
+          )}
           {staged && (stagedCount > 0 || scriptSource) && (
             <div
               className="cw-pending-references"
