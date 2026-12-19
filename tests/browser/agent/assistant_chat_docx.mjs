@@ -260,6 +260,8 @@ try {
     assert.equal(item.kind, "text");
     assert.ok(item.binding.manualText.includes(expected), item.binding.manualText);
     await page.locator('.react-flow__node[data-id="' + item.id + '"].selected').waitFor();
+    await until(() => place.isEnabled(), Boolean, "place button available after receipt");
+    await place.dispatchEvent("click", { detail: 2 });
     const after = await api(assistantPath);
     assert.deepEqual(after.assets, before.assets);
     assert.equal(after.draft, before.draft);

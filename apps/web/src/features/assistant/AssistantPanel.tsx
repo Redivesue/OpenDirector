@@ -833,7 +833,8 @@ export function AssistantPanel({
               {documents.map(asset => (
                 <button key={asset.id} type="button" title={asset.name}
                   disabled={referenceDisabled || chat.changing || !!placing}
-                  onClick={async () => {
+                  onClick={async event => {
+                    if (event.detail > 1) return;
                     setPlacing(asset.id);
                     try {
                       await onPlaceDocument(asset);

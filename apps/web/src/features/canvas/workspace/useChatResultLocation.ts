@@ -93,6 +93,7 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     queue.current = next.catch(() => {});
     return next;
   };
+  const pendingDocuments = useRef(new Map<string, { id: string; position: { x: number; y: number } }>());
   const placeDocument = async (source: ChatAsset) => {
     const active = () => rt.mounted.current && !rt.switchPending.current && rt.doc.id === doc.id &&
       rt.workspaceMode === workspaceMode && getEditingState(doc.id)?.mode !== "preview";
@@ -107,15 +108,21 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     if (!active()) return;
     const text = await request<string>(creationPath(doc.id) + "/assets/" + asset.id + "/text?canvas=true");
     if (!active()) return;
-    const id = crypto.randomUUID();
-    const center = rt.center();
-    const x = client.snapshot.canvasItems.reduce((right, item) =>
-      item.visible && !item.parentId ? Math.max(right, item.position.x + item.width + 48) : right, center.x - 380);
+    const key = [doc.id, asset.id, asset.revision, asset.fingerprint].join(":");
+    let placement = pendingDocuments.current.get(key);
+    if (!placement) {
+      const center = rt.center();
+      const x = client.snapshot.canvasItems.reduce((right, item) =>
+        item.visible && !item.parentId ? Math.max(right, item.position.x + item.width + 48) : right, center.x - 380);
+      placement = { id: crypto.randomUUID(), position: { x, y: center.y - 270 } };
+      pendingDocuments.current.set(key, placement);
+    }
     await client.command("canvas.show", { item: {
-      id, projectId: doc.id, kind: "text", title: asset.name, width: 760, height: 540,
-      position: { x, y: center.y - 270 }, binding: { role: "empty", manualText: text },
+      ...placement, projectId: doc.id, kind: "text", title: asset.name, width: 760, height: 540,
+      binding: { role: "empty", manualText: text },
     } }, [objectVersion("asset", asset)]);
-    if (active()) showOnCanvas(id, undefined, true);
+    pendingDocuments.current.delete(key);
+    if (active()) showOnCanvas(placement.id, undefined, true);
   };
   return { viewChatResult, locateCanvasItem, placeDocument };
 }
