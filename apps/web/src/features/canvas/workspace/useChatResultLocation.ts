@@ -68,11 +68,11 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     showOnCanvas(itemId, saved.id);
   };
 
-  const showOnCanvas = (itemId: string, assetId?: string, created = false) => {
+  const showOnCanvas = (itemId: string, assetId?: string, documentPlacement = false) => {
     rt.setPanel(null);
-    rt.changeWorkspaceMode("canvas");
+    rt.changeWorkspaceMode("canvas", { preserveModelSetup: documentPlacement });
     if (rt.assistantLayout.mobile) rt.setAssistantOpen(false);
-    setDestination({ projectId: doc.id, itemId, assetId, created });
+    setDestination({ projectId: doc.id, itemId, assetId, created: documentPlacement });
   };
 
   const locateCanvasItem = async (itemId: string) => {
@@ -105,7 +105,7 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     if (!asset || asset.fingerprint !== source.fingerprint)
       throw new Error(rt.t("canvasNodes.assets.versionChanged"));
     if (!active()) return;
-    const key = ["opendirector.document", doc.id, asset.id, asset.revision, asset.fingerprint].join(":");
+    const key = ["opendirector.document", doc.id, asset.id, asset.fingerprint].join(":");
     let placement: { commandId: string; id: string; position: { x: number; y: number } } | null;
     try {
       placement = JSON.parse(sessionStorage.getItem(key) ?? "null");
