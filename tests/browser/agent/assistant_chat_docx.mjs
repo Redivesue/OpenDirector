@@ -270,9 +270,40 @@ try {
     assert.equal(after.messages.length, before.messages.length);
     await removeLast(0);
   }
-  await page.reload();
-  await page.locator(".react-flow__node-text").first().waitFor();
   assert.equal((await api(projectPath)).canvasItems.length, 3);
+  await select("留灯.docx", good);
+  const retry = panel.getByRole("button", { name: /将原文放入画布/ });
+  const commands = [];
+  await page.route("**/commands", async route => {
+    const body = route.request().postDataJSON();
+    if (body.type !== "canvas.show") return route.continue();
+    commands.push(body);
+    if (commands.length === 3) return route.abort();
+    if (commands.length > 1) return route.continue();
+    const response = await route.fetch();
+    assert.equal((await response.json()).status, "applied");
+    await route.abort();
+  });
+  await page.route("**/receipts/*", route => route.abort(), { times: 1 });
+  await retry.click();
+  await alert.waitFor();
+  const committed = await api(projectPath);
+  assert.equal(committed.canvasItems.length, 4);
+  await page.reload();
+  await retry.click();
+  await until(() => retry.isEnabled(), Boolean, "placement retry settled");
+  assert.equal(commands.length, 1, "resolve the original receipt before creating another item");
+  assert.deepEqual((await api(projectPath)).canvasItems, committed.canvasItems);
+  await page.locator('.react-flow__node[data-id="' + commands[0].payload.item.id + '"].selected').waitFor();
+  await retry.click();
+  await until(() => api(projectPath), s => s.canvasItems.length === 5, "intentional second copy");
+  assert.notEqual(commands[1].commandId, commands[0].commandId);
+  await retry.click();
+  await alert.waitFor();
+  await page.reload();
+  await retry.click();
+  await until(() => api(projectPath), s => s.canvasItems.length === 6, "retry before delivery");
+  assert.deepEqual(commands[3], commands[2]);
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -284,6 +315,7 @@ try {
       turnReferencesUseSelectedAsset: true,
       uploadsAloneLeaveCanvasUnchanged: true,
       placedEditableOriginals: true,
+      recoveredDocumentPlacementAfterReload: true,
       corruptLocalizedRejected: true,
       nestedOverrideRejected: true,
       rejectedUploadsLeaveNoAsset: true,

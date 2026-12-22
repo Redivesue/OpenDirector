@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { getEditingState } from "../../../backend/editSession.ts";
-import type { Asset } from "../../../contracts/generated.ts";
+import type { Asset, CommandReceipt } from "../../../contracts/generated.ts";
 import type { ChatAsset } from "../../../backend/chat.ts";
-import { request } from "../../../backend/api.ts";
-import { creationClient, creationPath, currentAsset, objectVersion, visibleItems } from "../../../backend/creationClient.ts";
+import { ApiError, request, storageRequest } from "../../../backend/api.ts";
+import { CreationCommandError, creationClient, creationPath, currentAsset, objectVersion, visibleItems } from "../../../backend/creationClient.ts";
 import { findAssetItem, showExistingItem, showNewAssetItem } from "../canvasAssetPlacement.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 
@@ -93,7 +93,6 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     queue.current = next.catch(() => {});
     return next;
   };
-  const pendingDocuments = useRef(new Map<string, { id: string; position: { x: number; y: number } }>());
   const placeDocument = async (source: ChatAsset) => {
     const active = () => rt.mounted.current && !rt.switchPending.current && rt.doc.id === doc.id &&
       rt.workspaceMode === workspaceMode && getEditingState(doc.id)?.mode !== "preview";
@@ -106,23 +105,53 @@ export function useChatResultLocation(rt: WorkspaceRuntime, requestCanvasEntry: 
     if (!asset || asset.fingerprint !== source.fingerprint)
       throw new Error(rt.t("canvasNodes.assets.versionChanged"));
     if (!active()) return;
+    const key = ["opendirector.document", doc.id, asset.id, asset.revision, asset.fingerprint].join(":");
+    let placement: { commandId: string; id: string; position: { x: number; y: number } } | null;
+    try {
+      placement = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    } catch {
+      throw new Error(rt.t("assistant.panel.placementStorage"));
+    }
+    if (placement) {
+      const receipt = await storageRequest<CommandReceipt>(
+        creationPath(doc.id) + "/receipts/" + placement.commandId,
+      ).catch(error => {
+        if (error instanceof ApiError && error.code === "missing_receipt") return null;
+        throw error;
+      });
+      if (receipt) {
+        if (receipt.status !== "rejected") await client.refresh(receipt.eventCursor ?? undefined);
+        sessionStorage.removeItem(key);
+        if (receipt.status === "rejected") throw new CreationCommandError(receipt);
+        if (active()) showOnCanvas(placement.id, undefined, true);
+        return;
+      }
+    }
+    if (!active()) return;
     const text = await request<string>(creationPath(doc.id) + "/assets/" + asset.id + "/text?canvas=true");
     if (!active()) return;
-    const key = [doc.id, asset.id, asset.revision, asset.fingerprint].join(":");
-    let placement = pendingDocuments.current.get(key);
-    if (!placement) {
-      const center = rt.center();
-      const x = client.snapshot.canvasItems.reduce((right, item) =>
-        item.visible && !item.parentId ? Math.max(right, item.position.x + item.width + 48) : right, center.x - 380);
-      placement = { id: crypto.randomUUID(), position: { x, y: center.y - 270 } };
-      pendingDocuments.current.set(key, placement);
+    const center = rt.center();
+    const x = client.snapshot.canvasItems.reduce((right, item) =>
+      item.visible && !item.parentId ? Math.max(right, item.position.x + item.width + 48) : right, center.x - 380);
+    const { commandId, id, position } = placement ?? {
+      commandId: crypto.randomUUID(), id: crypto.randomUUID(), position: { x, y: center.y - 270 },
+    };
+    try {
+      if (!placement) sessionStorage.setItem(key, JSON.stringify({ commandId, id, position }));
+    } catch {
+      throw new Error(rt.t("assistant.panel.placementStorage"));
     }
-    await client.command("canvas.show", { item: {
-      ...placement, projectId: doc.id, kind: "text", title: asset.name, width: 760, height: 540,
-      binding: { role: "empty", manualText: text },
-    } }, [objectVersion("asset", asset)]);
-    pendingDocuments.current.delete(key);
-    if (active()) showOnCanvas(placement.id, undefined, true);
+    try {
+      await client.command("canvas.show", { item: {
+        id, position, projectId: doc.id, kind: "text", title: asset.name, width: 760, height: 540,
+        binding: { role: "empty", manualText: text },
+      } }, [objectVersion("asset", asset)], undefined, commandId);
+    } catch (error) {
+      if (error instanceof CreationCommandError) sessionStorage.removeItem(key);
+      throw error;
+    }
+    sessionStorage.removeItem(key);
+    if (active()) showOnCanvas(id, undefined, true);
   };
   return { viewChatResult, locateCanvasItem, placeDocument };
 }
