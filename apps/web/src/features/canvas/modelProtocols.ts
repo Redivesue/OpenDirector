@@ -10,13 +10,16 @@ export const PROTOCOL_OPTIONS: Record<ConnectionKind, readonly ProtocolOption[]>
   agent: [["openai", "models.protocolOption.openaiAgent"]],
   image: [
     ["openai", "models.protocolOption.openaiImage"],
+    ["openrouter", "models.protocolOption.openrouterImage"],
     ["volcengine", "models.protocolOption.volcengine"],
+    ["bailian_image", "models.protocolOption.bailianImage"],
     ["vllm_omni_segmentation", "models.protocolOption.segmentation"],
     ["comfyui", "models.protocolOption.comfyuiImage"],
   ],
   video: [
     ["comfyui", "models.protocolOption.comfyuiLocal"],
     ["vllm_omni", "models.protocolOption.videos"],
+    ["openrouter", "models.protocolOption.openrouterVideo"],
     ["minimax_video_v2", "models.protocolOption.minimaxVideo"],
     ["happywan_video", "models.protocolOption.happywanVideo"],
     ["runninghub", "models.protocolOption.runninghub"],
@@ -32,6 +35,7 @@ export const PROTOCOL_OPTIONS: Record<ConnectionKind, readonly ProtocolOption[]>
   audio: [
     ["openai", "models.protocolOption.tts"],
     ["volcengine", "models.protocolOption.volcengineAudio"],
+    ["bailian_audio", "models.protocolOption.bailianAudio"],
     ["vllm_omni_music", "models.protocolOption.music"],
     ["vllm_omni_score", "models.protocolOption.score"],
     ["vllm_omni_asr", "models.protocolOption.asr"],
