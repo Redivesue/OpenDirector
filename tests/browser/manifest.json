@@ -321,7 +321,7 @@
       "file": "canvas/welcome_draft_preview.mjs",
       "previewSafe": true,
       "lanes": ["gate"],
-      "note": "Bilingual existing draft preview, explicit takeover, saved-model selection, real draft PUT and persisted result; revision and runtime readiness are fixtures."
+      "note": "Bilingual draft preview, takeover, reload, explicit setup, saved selection and cross-browser recovery. Real draft PUT, simulated lost release, revision and runtime fixtures."
     },
     {
       "file": "canvas/first_run.mjs",

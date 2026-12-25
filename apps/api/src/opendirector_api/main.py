@@ -113,7 +113,9 @@ def _build_app(store, chat_provider, generation_provider, capability_probe, loca
     model_configs = ModelConfigs(store.repository)
     harness_configuration = asyncio.Lock()
     preferences = Preferences(store.repository)
-    creation_projects = CreationProjects(store)
+    creation_projects = CreationProjects(
+        store, recover_across_partitions=lan_access is None and desktop_updates is None and desktop_media is None,
+    )
     if desktop_media is not None:
         from opendirector.infrastructure.linked_bindings import MediaBindings
         creation_projects.media_bindings = MediaBindings(creation_projects, desktop_media[0])

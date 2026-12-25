@@ -2,7 +2,6 @@ import { returnToSetup } from "../folderSwitch";
 /** Panels, assistant shortcut, menus, and welcome. */
 import { doubleShiftDetector } from "../../assistant/doubleShift.ts";
 import { useEffect, useRef } from "react";
-import { isLanWorkspace } from "./workspaceHost.ts";
 import { shouldShowModelSetup } from "../../providers/ModelSetup";
 
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
@@ -33,7 +32,7 @@ export function useWorkspaceChrome(rt: WorkspaceRuntime) {
 
   useEffect(() => {
     if (setupChecked.current || !ready) return;
-    const checkHost = isLanWorkspace() || rt.doc.nodes.length > 0;
+    const checkHost = !window.opendirectorDesktop || rt.doc.nodes.length > 0;
     if (checkHost && backendCatalog.loading) return;
     setupChecked.current = true;
     const preview = new URLSearchParams(window.location.search).get("setup");

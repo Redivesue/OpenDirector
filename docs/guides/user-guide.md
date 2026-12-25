@@ -23,7 +23,9 @@ Change the interface language in **Settings → General → Language**. In **Cha
 
 Open the project menu and select **Open in new tab** next to the project. The preview uses the same workspace and disables editing controls. You can pan the canvas, inspect media, and play a saved timeline while the editing window stays open. Saved changes appear automatically.
 
-Select **Edit in this window** to request edit access. In the editing window, select **Save and hand off** to switch roles or **Keep editing here** to decline. If the editing window is already closed, edit access is granted as soon as its lease is released.
+Select **Edit in this window** to take over. The previous editor switches to preview. Save pending changes there first.
+
+In the local web app, if a window closes without releasing the project, reopen it after its last connection has been down for at least two seconds. A different browser profile can then resume editing too. A sleeping window can lose edit access this way. Return to the original browser profile to continue its saved assistant draft. If the host already has models configured, even an empty canvas opens without repeating setup.
 
 ## Connect models
 

@@ -60,8 +60,9 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
     there so this module does not import application services.
     """
 
-    def __init__(self, local: LocalProjects):
+    def __init__(self, local: LocalProjects, *, recover_across_partitions: bool = False):
         self.local = local
+        self.recover_across_partitions = recover_across_partitions
         self.media_bindings = None
         self.root = local.root
         self.state_dir = directory(local.state_dir)
@@ -314,6 +315,8 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
             record, validated = self._current_record(None, project_id, path, manifest)
             return path, manifest, record, validated
 
+        recover = self.recover_across_partitions and allow_preview and bool(client_partition and page_id)
+
         def acquire(db, resolved):
             if page_id:
                 current_page = self.local.session_page(db, session)
@@ -324,11 +327,12 @@ class CreationProjects(ProjectCatalog, CommitLog, CommitPublication):
             editing = self.local.acquire_edit_lease(
                 db, project, session, persistent=allow_preview or persistent,
                 allow_preview=allow_preview, client_partition=client_partition, page_id=page_id, kind=kind,
+                recover_across_partitions=recover,
             )
             return path, manifest, record, validated, {"mode": "edit" if editing else "preview"}
 
         if client_partition:
-            self.local.reap_streams(project_id, client_partition)
+            self.local.reap_streams(project_id, None if recover else client_partition)
         path, manifest, record, validated, state = self._with_project_fence(project_id, resolve, acquire, write=True)
         if on_resolved is not None:
             on_resolved(path)

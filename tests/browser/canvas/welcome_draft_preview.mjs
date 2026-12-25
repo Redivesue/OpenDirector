@@ -66,6 +66,14 @@ try {
     await page.locator("#canvas-assistant").getByText(draft, { exact: true }).first().waitFor();
     await page.locator(".cw-edit-request").click();
     const welcome = page.locator("dialog.cw-welcome");
+    const composer = '#canvas-assistant [role="textbox"][contenteditable="true"]';
+    for (const action of ["takeover", "reload"]) {
+      if (action === "reload") await page.reload();
+      await page.locator('[data-edit-mode="edit"]').waitFor();
+      await page.locator(composer).filter({ hasText: draft }).click();
+      assert.equal(await welcome.count(), 0, action);
+    }
+    await page.goto(`${base}/projects/${projectId}?setup=welcome`);
     await welcome.getByRole("button", { name: zh ? "开始设置" : "Get started", exact: true }).click();
     await welcome.getByRole("button", { name: zh ? "配置语言模型" : "Set up a language model", exact: true }).click();
     const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
@@ -82,9 +90,31 @@ try {
     assert.equal(persisted.modelSelections.agent, agent.id);
     assert.deepEqual(errors, []);
     await page.unrouteAll({ behavior: "wait" });
-    await context.close();
     await ownerContext.close();
-    console.log(`${locale}: preview draft, takeover, PUT 200, Step 2 and persisted selection passed`);
+    const session = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+    await page.evaluate(() => {
+      const send = window.fetch;
+      window.fetch = (url, init) => init?.method === "DELETE" && String(url).includes("/api/creation/sessions/")
+        ? Promise.reject(new TypeError("Lost release")) : send(url, init);
+    });
+    await page.goto("about:blank");
+    await context.close();
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    assert.equal((await api(projectPath + "/edit-session", "GET", undefined, session)).mode, "edit");
+    const fresh = await browser.newContext({ locale });
+    const reopened = await fresh.newPage();
+    const opening = reopened.waitForResponse(response => response.url().endsWith(projectPath + "/open-canvas"));
+    await reopened.goto(`${base}/projects/${projectId}`);
+    const response = await opening;
+    assert.notEqual(response.request().headers()["x-opendirector-client-partition"], partition);
+    assert.equal((await response.json()).editing.mode, "edit");
+    await reopened.locator(composer).click();
+    assert.equal(await reopened.locator(".cw-edit-request, dialog.cw-welcome").count(), 0);
+    const original = await api(projectPath + "/assistant");
+    assert.equal(original.draft, draft);
+    assert.equal(original.modelSelections.agent, agent.id);
+    await fresh.close();
+    console.log(`${locale}: takeover, reload, explicit setup, draft PUT and disconnected browser recovery passed`);
   }
 } finally {
   for (const context of browser.contexts())

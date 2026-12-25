@@ -391,7 +391,8 @@ class LocalProjects:
         return row["page_id"] if row else None
 
     def acquire_edit_lease(self, db: sqlite3.Connection, project: dict[str, str], session: str, *,
-                           persistent=False, allow_preview=False, client_partition: str = "", page_id: str = "", kind: str = "browser") -> bool:
+                           persistent=False, allow_preview=False, client_partition: str = "", page_id: str = "",
+                           kind: str = "browser", recover_across_partitions: bool = False) -> bool:
         identifier(session)
         now = time.time()
         previous = db.execute("SELECT kind FROM sessions WHERE id=? AND expires>?", (session, now)).fetchone()
@@ -407,10 +408,15 @@ class LocalProjects:
         if editor and editor["id"] != session:
             can_self_heal = (
                 bool(client_partition)
-                and editor["client_partition"] == client_partition
                 and int(editor["conn_count"] or 0) == 0
                 and editor["detached_at"] is not None
                 and (now - float(editor["detached_at"])) >= 2.0
+                and (editor["client_partition"] == client_partition or (
+                    recover_across_partitions
+                    and editor["client_partition"]
+                    and editor["expires"] == float("inf")
+                    and self.session_page(db, editor["id"])
+                ))
             )
             if can_self_heal:
                 db.execute("DELETE FROM sessions WHERE id=?", (editor["id"],))
@@ -460,7 +466,8 @@ class LocalProjects:
             else:
                 streams = db.execute(
                     "SELECT conn_id,pid FROM session_streams JOIN sessions ON sessions.id=session_streams.session_id "
-                    "WHERE sessions.project_id=? AND sessions.client_partition=?", (str(project_id), partition),
+                    "WHERE sessions.project_id=? AND (? IS NULL OR sessions.client_partition=?)",
+                    (str(project_id), partition, partition),
                 ).fetchall()
         dead = {pid for pid in {row["pid"] for row in streams} if not pid_alive(pid)}
         if dead:

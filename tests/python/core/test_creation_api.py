@@ -735,6 +735,55 @@ def test_publish_segment_plan_persists_a_read_only_card(api, tmp_path):
                     status='rejected')
 
 
+@pytest.mark.parametrize('host', ['web', 'desktop', 'lan'])
+def test_only_local_web_recovers_a_disconnected_browser_across_partitions(tmp_path, host):
+    from opendirector_api.lan import LanAccess
+
+    access = LanAccess('192.168.1.5', 18000, b'x' * 40) if host == 'lan' else None
+
+    def client_for(store):
+        app = create_app(store, lan_access=access, desktop_updates=object() if host == 'desktop' else None)
+        client = TestClient(app, base_url='https://' + access.authority if access else 'http://testserver',
+                            headers={'X-OpenDirector-Request': '1', 'X-OpenDirector-Allow-Preview': 'true'})
+        if access:
+            client.auth = ('od', 'x' * 40)
+        return client
+
+    def browser():
+        return {'X-OpenDirector-Session': str(uuid4()), 'X-OpenDirector-Client-Partition': str(uuid4()),
+                'X-OpenDirector-Page': str(uuid4())}
+
+    owner, other = browser(), browser()
+    session = owner['X-OpenDirector-Session']
+    local = LocalProjects(tmp_path)
+    with client_for(local) as client:
+        client.headers.update(owner)
+        path, command, _ = create(client)
+        canvas = path + '/open-canvas'
+        assert client.post(canvas).json()['editing']['mode'] == 'edit'
+        stream = local.attach_stream(session, command['projectId'], owner['X-OpenDirector-Page'])
+        assert stream
+        assert client.post(canvas, headers=other).json()['editing']['mode'] == 'preview'
+        local.detach_stream(stream)
+        assert client.post(canvas, headers=other).json()['editing']['mode'] == 'preview'
+        with local.lease_db_write() as db:
+            db.execute('UPDATE sessions SET detached_at=0 WHERE id=?', (session,))
+
+    with client_for(LocalProjects(tmp_path)) as client:
+        mode = client.post(canvas, headers=other).json()['editing']['mode']
+        if host != 'web':
+            assert mode == 'preview'
+            return
+        assert mode == 'edit'
+        assert client.post(path + '/commands', json=rename(command), headers=owner).status_code == 409
+        assert client.post(path + '/commands', json=rename(command), headers=other).json()['status'] == 'applied'
+        takeover = {**owner, 'X-OpenDirector-Persistent': 'false'}
+        assert client.post(path + '/edit-session', headers=takeover).json()['mode'] == 'edit'
+        with local.lease_db_write() as db:
+            db.execute('UPDATE sessions SET detached_at=0 WHERE id=?', (session,))
+        assert client.post(canvas, headers=other).json()['editing']['mode'] == 'preview'
+
+
 def test_canvas_owner_survives_expiry_and_server_restart_until_takeover(tmp_path, monkeypatch):
     from opendirector.infrastructure import local_projects
 
