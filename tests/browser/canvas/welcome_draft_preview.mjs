@@ -28,13 +28,23 @@ try {
     });
     const partition = crypto.randomUUID();
     headers["X-OpenDirector-Client-Partition"] = partition;
-    const ownerContext = await browser.newContext();
+    const ownerContext = await browser.newContext({ locale });
     await ownerContext.addInitScript(value => {
       localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
       localStorage.setItem("opendirector.clientPartition.v1", value);
     }, partition);
     const owner = await ownerContext.newPage();
-    await owner.goto(`${base}/projects/${projectId}`);
+    const catalog = Promise.withResolvers();
+    await owner.route("**/api/model-configs", async route => {
+      await catalog.promise;
+      await route.continue();
+    });
+    try {
+      await owner.goto(`${base}/projects/${projectId}?setup=models`);
+      await owner.locator("#settings-dialog .cw-settings-close").click();
+    } finally {
+      catalog.resolve();
+    }
     await owner.locator('[data-edit-mode="edit"]').waitFor();
     const draft = "Existing draft survives preview and takeover";
     const initialSave = owner.waitForResponse(response => response.request().method() === "PUT" &&

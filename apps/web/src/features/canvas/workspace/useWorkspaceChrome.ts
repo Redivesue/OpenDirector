@@ -32,16 +32,17 @@ export function useWorkspaceChrome(rt: WorkspaceRuntime) {
 
   useEffect(() => {
     if (setupChecked.current || !ready) return;
-    const checkHost = !window.opendirectorDesktop || rt.doc.nodes.length > 0;
-    if (checkHost && backendCatalog.loading) return;
-    setupChecked.current = true;
     const preview = new URLSearchParams(window.location.search).get("setup");
+    const autoSetup = shouldShowModelSetup() && preview !== "welcome";
+    const checkHost = !window.opendirectorDesktop || rt.doc.nodes.length > 0;
+    if (autoSetup && checkHost && backendCatalog.loading) return;
+    setupChecked.current = true;
     if (preview === "models") {
       setSettingsOpen(true);
       if (returnToSetup) return;
     }
     const configuredHost = checkHost && backendCatalog.connected && backendCatalog.models.length > 0;
-    if (preview === "welcome" || (!configuredHost && shouldShowModelSetup())) {
+    if (preview === "welcome" || (autoSetup && !configuredHost)) {
       setWelcomeOpen(true);
     }
   }, [backendCatalog.loading, backendCatalog.connected, backendCatalog.models.length, ready, rt.doc.nodes.length, setupChecked, setSettingsOpen, setWelcomeOpen]);
