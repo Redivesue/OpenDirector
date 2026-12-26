@@ -236,15 +236,6 @@ def _after(parts: list[dict], response: str) -> str | None:
     return response
 
 
-def _ends_with(parts: list[dict], response: str) -> bool:
-    for part in reversed(parts):
-        response, text = response.rstrip(), part['text'].strip()
-        if not response.endswith(text):
-            return False
-        response = response[:len(response) - len(text)]
-    return '\n' in response[len(response.rstrip()):]
-
-
 def _new_line(rest: str) -> bool:
     return '\n' in rest[:len(rest) - len(rest.lstrip())]
 
@@ -266,11 +257,8 @@ def _reply(response: str, state: dict) -> str:
         rest = _after([part for part in parts if part['at'] < at], response)
         if rest is not None and not rest.strip():
             return streamed
-        if rest is not None and (rest == response or _new_line(rest)):
+        if rest is not None and _new_line(rest):
             return f'\n\n{rest.strip()}'
-        tail = [part for part in parts if part['at'] >= at]
-        if tail and _ends_with(tail, response):
-            return shown[at:]
     return f'\n\n{response}'
 
 

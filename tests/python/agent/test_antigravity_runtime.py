@@ -719,17 +719,15 @@ def test_a_denial_reported_with_the_result_stays_above_the_reply():
         assert [event['code'] for event in events if event.get('code')] == ['antigravity_denied_action']
 
 
-def test_a_garbled_earlier_step_does_not_bring_progress_notes_back():
-    garbled = response_step(1, 'I will ren\ufffder it.\n')
+def test_a_garbled_or_cut_step_never_hides_part_of_the_result():
     joined = f'I will render it.\n{PREVIEW}{FINAL}'
-    for steps in (
-        [garbled, render_step(2), response_step(3, PREVIEW), render_step(4), response_step(5, FINAL)],
-        [garbled, render_step(2), response_step(3, PREVIEW), wake_step(4), response_step(5, FINAL)],
-        [response_step(1, 'I will render it.\n'), render_step(2), response_step(3, PREVIEW), wake_step(4),
-         response_step(5, '成片\ufffd\ufffd成。')],
-    ):
-        _, _, shown = play(steps, joined)
-        assert shown == FINAL
+    for note in ('I will ren\ufffder it.\n', 'I will render'):
+        for boundary in (render_step(4), wake_step(4)):
+            steps = [response_step(1, note), render_step(2), response_step(3, PREVIEW), boundary, response_step(5, FINAL)]
+            assert play(steps, joined)[2] == joined
+    steps = [response_step(1, 'I will render it.\n'), render_step(2), response_step(3, PREVIEW), wake_step(4),
+             response_step(5, '成片\ufffd\ufffd成。')]
+    assert play(steps, joined)[2] == FINAL
 
 
 def test_the_first_event_of_the_newest_row_marks_where_the_reply_starts():
@@ -855,9 +853,8 @@ def test_a_result_that_extends_the_last_step_keeps_the_earlier_answer():
         assert play([*before, *answer], 'Anything else?')[2].split() == 'The clip has two scenes. Anything else?'.split()
 
 
-def test_a_cut_note_or_a_new_opening_does_not_shorten_the_reply():
-    steps = [response_step(1, 'I will render'), render_step(2), response_step(3, 'Done.')]
-    assert play(steps, 'I will render it.\nDone.')[2] == 'Done.'
-    assert play(steps, 'Import failed. Done.')[2] == 'Import failed. Done.'
-    steps = [response_step(1, 'N\ufffd.\n'), render_step(2), response_step(3, 'Part A.\n'), response_step(4, 'Part B.\n')]
-    assert play(steps, 'Note.\nPart X.\nPart B.\n')[2] == 'Note.\nPart X.\nPart B.'
+def test_a_new_opening_in_the_result_is_kept():
+    for before in ([], [response_step(1, 'Checking.\n'), render_step(2)], [render_step(1), response_step(2, 'Wait.\n'), wake_step(3)]):
+        steps = [*before, response_step(4, 'Part A.\n'), response_step(5, 'Done.\n')]
+        for response in ('Import failed.\nDone.', 'Import failed. Done.', 'Part A.\nPart X.\nDone.'):
+            assert play(steps, response + '\n')[2] == response
