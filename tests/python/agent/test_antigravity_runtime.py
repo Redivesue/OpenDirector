@@ -771,6 +771,7 @@ def test_a_reply_only_in_the_result_does_not_repeat_the_text_above_the_row():
         steps = [response_step(1, note), render_step(2)]
         for waiting in ([], [wake_step(3)]):
             assert play([*steps, *waiting], 'Checking.\nDone.')[2] == 'Done.'
+        assert play([*steps, response_step(3, PREVIEW), wake_step(4)], 'Checking.\nDone.')[2] == 'Done.'
 
 
 def test_whitespace_inside_a_step_can_be_corrected():
