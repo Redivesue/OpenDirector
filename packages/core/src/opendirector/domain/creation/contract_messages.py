@@ -40,15 +40,15 @@ CONTRACT_MESSAGES = {
         'Too many nodes for one batch. Split the storyboard by scene.',
     ),
     'csv_page_input': (
-        '分页仅适用于项目中的 CSV 素材。请选择 CSV 文件，或移除分页参数后重试。',
+        '请在项目中选择逗号分隔文件，或移除分页参数后重试。',
         'Paging requires a CSV project asset. Choose a CSV file or remove the paging option.',
     ),
     'csv_cursor': (
-        '分页游标无效或文件版本已变化。请从第一页重新读取当前 CSV。',
+        '分页游标无效或文件版本已变化。请从第一页重新读取当前文件。',
         'Invalid cursor or changed file version. Restart the current CSV from the first page.',
     ),
     'csv_record_limit': (
-        '单条 CSV 记录超出分页容量。请拆分过长的记录后重试。',
+        '单条记录超出分页容量。请拆分过长的记录后重试。',
         'A single CSV record exceeds the page limit. Split the long record and retry.',
     ),
     'csv_encoding': (
