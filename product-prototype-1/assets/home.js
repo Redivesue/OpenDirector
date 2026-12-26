@@ -71,7 +71,7 @@
     { id: 'opencode', own: true, name: 'OpenCode', st: 'missing', to: T('你在 OpenCode 里配置的对话模型', 'the chat model you set up in OpenCode') },
     { id: 'deepseek', name: 'DeepSeek Harness', st: 'missing', to: T('DeepSeek', 'DeepSeek') },
     { id: 'jiuwenswarm', own: true, name: 'JiuwenSwarm', st: 'missing', to: T('你配置的对话模型', 'the chat model you set up') },
-    { id: 'pi', own: true, name: 'Pi', st: 'missing', to: T('你配置的对话模型', 'the chat model you set up') },
+    { id: 'pi', own: true, name: 'Pi', st: 'ready', to: T('你配置的对话模型', 'the chat model you set up') },
     { id: 'workbuddy', name: 'WorkBuddy Code', st: 'missing', to: T('WorkBuddy 的模型服务', "WorkBuddy's model service") },
   ];
   const BUILTIN = { id: 'builtin', own: true, name: T('内置助手', 'Built-in assistant'), st: 'setup', to: T('你填写的对话模型', 'the chat model you entered') };
@@ -92,7 +92,7 @@
      st: done 有画面 / gen 生成中 / wait 排队 / sk 只有草图 / tx 只有文字 / ko 失败 */
   const seedFilms = () => [
     { id: 'keeper', name: T('守灯人', 'The Keeper'), at: T('今天 21:14', 'today 21:14'), serie: 'light',
-      say: { who: 'claudecode', kind: 'ask', text: T('第 5 镜等你选图', 'Shot 5 needs a picture from you'), act: 'hm-ask' },
+      say: { who: 'claudecode', kind: 'ask', text: T('给第 5 镜选一张图', 'Choose a picture for shot 5'), act: 'hm-ask', act2: 'hm-pick5', ask: T('第 5 镜，他拉紧雨衣。用哪一张？', 'Shot 5, he pulls his raincoat tight. Which one?'), pick: [['lh-man-coat', T('黄色雨衣', 'Yellow coat')], ['lh-red-coat', T('红色雨衣', 'Red coat')]] },
       shots: [
         { d: 8, img: 'lh-man-wide', st: 'done', t: T('守灯人站在崖边，海风很大', 'The keeper on the cliff, strong wind') },
         { d: 6, img: 'lh-man-light', st: 'done', isNew: true, t: T('灯塔亮起', 'The lighthouse lights up') },
@@ -128,7 +128,7 @@
   });
   const keep = { theme: store.getItem('odp.theme') || 'dark', shell: store.getItem('odp.shell') || 'desktop', start: 'home' };
   let H = fresh();
-  const seatInit = () => { H.crew = { director: H.scene === 'first' ? null : 'claudecode', ...(H.scene === 'first' ? { image: null, video: null, audio: null } : MACHINES[H.mac].seats) }; H.dl = {}; H.have = H.scene === 'first' ? [] : null; S.ui.harness = H.scene === 'first' ? S.ui.harness : 'Claude Code'; };
+  const seatInit = () => { H.crew = { director: H.scene === 'first' ? null : 'claudecode', ...(H.scene === 'first' ? { image: null, video: null, audio: null } : MACHINES[H.mac].seats) }; H.dl = {}; H.have = H.scene === 'first' ? [] : null; S.ui.harness = H.scene === 'first' ? null : 'Claude Code'; };
   seatInit();
   OD.pageReset.push(() => { const { base, mac } = H; clearTimeout(H.go); H = fresh(); H.scene = H.base = base; H.mac = mac; seatInit(); });
 
@@ -150,9 +150,9 @@
   let rvOpen = false;
   function review() {
     let n = document.getElementById('rv');
-    if (demo) { if (n) n.remove(); return; }
+    if (demo) { if (n) n.remove(); S.notes = S.hot = false; document.body.classList.remove('notes-on', 'hot-on'); return; }
     if (!n) { n = document.createElement('div'); n.id = 'rv'; document.body.appendChild(n); }
-    const home = isHome(); n.className = home ? '' : 'top';
+    const home = isHome();
     n.innerHTML = rvOpen ? `<div class="rv-p"><div class="rv-h"><b>${L('评审原型', 'Review the prototype')}</b><button data-act="rv" aria-label="${L('收起', 'Collapse')}">${I.x}</button></div>
       ${home ? `<label>${L('状态', 'State')} ${sel('scene', H.scene, [['back', T('已有项目', 'Returning')], ['first', T('第一次打开', 'First run')]])}</label>
       <label>${L('电脑', 'Computer')} ${sel('mac', H.mac, Object.entries(MACHINES).map(([k, m]) => [k, m.opt]))}</label>
@@ -169,7 +169,7 @@
   document.addEventListener('change', (e) => {
     const k = e.target.dataset && e.target.dataset.hm; if (!k) return;
     const v = e.target.value;
-    if (k === 'lang') { S.lang = v; store.setItem('odp.lang', v); } else if (k === 'scene' || k === 'mac') { H[k] = v; if (k === 'scene') H.base = v; if (k === 'mac') S.hw = MACHINES[v].hw; H.need = false; seatInit(); } else { keep[k] = v; store.setItem(`odp.${k}`, v); }
+    if (k === 'lang') { S.lang = v; store.setItem('odp.lang', v); } else if (k === 'scene' || k === 'mac') { H[k] = v; if (k === 'scene') { H.base = v; H.order = null; } if (k === 'mac') S.hw = MACHINES[v].hw; H.need = false; seatInit(); } else { keep[k] = v; store.setItem(`odp.${k}`, v); }
     OD.render(true);
   });
 
@@ -185,15 +185,16 @@
       ${first ? '' : `<button class="hs-new" data-act="hm-blank">${I.plus}${L('新建项目', 'New project')}</button>`}
       <nav class="hs-nav" aria-label="${L('主导航', 'Main')}">${nav.map(([id, ic, t]) => `<a href="#/${id}" class="${page === id ? 'on' : ''}" ${page === id ? 'aria-current="page"' : ''}>${I[ic]}${t}</a>`).join('')}${first ? `<button data-act="hm-blank">${I.plus}${L('空白画布', 'Blank canvas')}</button>` : ''}</nav>
       ${first ? '' : `<div class="hs-lab"><a href="#/projects" class="${page === 'projects' ? 'on' : ''}">${L('全部项目', 'All projects')}</a><button data-act="hm-find" aria-label="${L('搜索项目', 'Search projects')}">${I.search}</button></div>
-      <div class="hs-nav hs-pj">${H.films.slice(0, 5).map((f) => `<button data-act="hm-open" data-id="${f.id}">${I.timeline}<span>${esc(tx(f.name))}</span>${alert(f) ? `<i class="mk ${alert(f)}" role="img" aria-label="${esc(status(f).text)}" title="${esc(status(f).text)}"></i>` : ''}</button>`).join('')}</div>`}
+      <div class="hs-nav hs-pj">${films().slice(0, 5).map((f) => `<button data-act="hm-open" data-id="${f.id}">${I.timeline}<span>${esc(tx(f.name))}</span>${alert(f) ? `<i class="mk ${alert(f)}" role="img" aria-label="${esc(status(f).text)}" title="${esc(status(f).text)}"></i>` : ''}</button>`).join('')}</div>`}
       <div class="hs-grow"></div>
       <div class="hs-foot"><button class="hs-gear" data-act="hm-gear" aria-label="${L('设置', 'Settings')}">${I.gear}</button><button class="hs-mac" data-act="hm-machine">${L('本机', 'This computer')} ${M().name}</button></div></div>`;
   };
   /* 助手在首页和画布上是同一个 */
   const HX = { claudecode: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode', deepseek: 'DeepSeek Harness', jiuwenswarm: 'JiuwenSwarm', pi: 'Pi', builtin: 'Built-in' };
   OD.shellState = () => {
+    if (location.hash === '#/canvas/blank' && S.ui.boards && S.ui.boards.blank && !S.ui.boards.blank.name) adopt();
     const home = isHome(); const hx = Object.keys(HX).find((k) => HX[k] === S.ui.harness);
-    if (home && H.crew.director && hx && hx !== H.crew.director) H.crew.director = hx;
+    if (home && hx && hx !== H.crew.director) H.crew.director = hx;
     document.body.classList.toggle('pg-home', home);
     document.body.dataset.theme = home ? keep.theme : 'dark';
     document.body.dataset.shell = keep.shell;
@@ -202,30 +203,33 @@
 
   /* ---------- 片子：一条胶片，一格一镜 ---------- */
   function status(f) {
-    if (f.say && f.say.until !== undefined) return { k: '', text: tx(f.say.text) };
+    if (f.say && f.say.until !== undefined && f.shots[f.say.until].st === 'wait') return { k: '', text: tx(f.say.text) };
     if (f.say && f.say.kind === 'ask') return { k: 'ask', text: tx(f.say.text), act: f.say.act };
     const ko = f.shots.findIndex((s) => s.st === 'ko');
     if (ko >= 0) return { k: 'bad', text: L(`第 ${ko + 1} 镜没有生成出来`, `Shot ${ko + 1} did not generate`), act: 'hm-fix' };
     const g = f.shots.findIndex((s) => s.st === 'gen');
     if (g >= 0) return { k: '', text: L(`正在生成第 ${g + 1} 镜`, `Generating shot ${g + 1}`) };
+    const w = f.shots.findIndex((s) => s.st === 'wait');
+    if (w >= 0) return { k: '', text: L(`第 ${w + 1} 镜正在排队`, `Shot ${w + 1} is queued`) };
     if (f.say) return { k: '', text: tx(f.say.text) };
     return null;
   }
   const facts = (f) => {
     if (f.stills) return L(`${f.stills.length} 张图片`, `${f.stills.length} images`);
+    if (f.blank) return '';
     if (!f.shots.length) return f.stage ? '' : L('只有剧本', 'Script only');
     const n = f.shots.length; const d = count(f, 'done');
     return d === n ? L(`${n} 镜，${mmss(secs(f))}`, `${n} shots, ${mmss(secs(f))}`) : L(`${n} 镜，完成 ${d}`, `${d} of ${n} shots done`);
   };
   const CAP = 10;
   function cell(f, s, i) {
-    const pic = s.img && s.st !== 'ko' ? `${s.from ? `<img src="${IMG}${s.from}.webp" alt="">` : ''}<img src="${IMG}${s.img}.webp" alt="" draggable="false">` : `<span class="tx">${s.st === 'ko' ? L('再试一次', 'Try again') : esc(tx(s.t))}</span>`;
+    const pic = s.img && s.st !== 'ko' ? `${s.from ? `<img src="${IMG}${s.from}.webp" alt="">` : ''}<img src="${IMG}${s.img}.webp" alt="" draggable="false">` : `<span class="tx">${s.st === 'ko' ? L('换个办法再试', 'Try another way') : esc(tx(s.t))}</span>`;
     return `<span class="fr ${s.st} ${s.from ? 'wipe' : ''}" style="aspect-ratio:${f.r || '16/9'}" data-f="${f.id}" data-s="${i}">${pic}${s.st === 'gen' ? `<i class="pg" style="width:${s.p}%"></i>` : ''}</span>`;
   }
   function film(f, o = {}) {
     const st = status(f); const name = esc(tx(f.name));
     const cells = f.stills ? f.stills.map((n, i) => cell(f, { img: n, st: 'done' }, i)) : f.shots.slice(0, CAP).map((s, i) => cell(f, s, i));
-    if (!cells.length) cells.push(`<span class="fr tx0" style="aspect-ratio:16/9"><span class="tx">${f.blank && f.board && f.board.nodes.length ? L(`画布上有 ${f.board.nodes.length} 个节点`, `${f.board.nodes.length} nodes on the canvas`) : f.stage ? esc(tx(f.stage)) : L('还没有镜头', 'No shots yet')}</span></span>`);
+    if (!cells.length) cells.push(`<span class="fr tx0" style="aspect-ratio:16/9"><span class="tx">${f.blank && f.board && f.board.nodes.length ? L(`画布上有 ${f.board.nodes.length} 个节点`, `${f.board.nodes.length} node${f.board.nodes.length === 1 ? '' : 's'} on the canvas`) : f.stage ? esc(tx(f.stage)) : L('还没有镜头', 'No shots yet')}</span></span>`);
     const say = st ? (st.act ? `<button class="say ${st.k}" data-act="${st.act}" data-id="${f.id}">${esc(st.text)}</button>` : `<span class="say">${esc(st.text)}</span>`) : '';
     return `<section class="film ${o.lead ? 'lead' : ''} ${o.big ? 'big' : ''} ${f.enter ? 'enter' : ''}" data-film="${f.id}"><header><a class="nm" href="#/canvas/blank" data-act="hm-open" data-id="${f.id}">${name}</a>${o.note ? `<span class="say">${o.note}</span>` : say}${o.list ? `<span class="mt">${facts(f)}</span><button class="dots" data-act="hm-dots" data-id="${f.id}" aria-label="${L(`《${name}》的更多操作`, `More actions for ${name}`)}">${icon.dots}</button>` : ''}${o.right || ''}</header>
       <a class="reel" href="#/canvas/blank" data-act="hm-open" data-id="${f.id}" tabindex="-1" aria-label="${L(`打开《${name}》，${facts(f)}`, `Open ${name}, ${facts(f)}`)}">${cells.join('')}</a></section>`;
@@ -258,9 +262,9 @@
 
   /* ---------- 输入框 ---------- */
   const who = () => { const d = director(); if (!d && !ready() && !H.need) return ''; return `${d ? lg(d.id) : ''}<span>${d ? tx(d.name) : L('选择助手', 'Choose an assistant')}</span>${I.down}`; };
-  const chips = () => `${H.skill ? `<span class="chip0">${I.spark}${tx(SKILLS.find((s) => s[0] === H.skill)[1])}<button data-act="hm-unchip" data-k="skill" aria-label="${L('移除技能', 'Remove skill')}">${I.x}</button></span>` : ''}${H.files.map((n, i) => `<span class="chip0">${I.note}${esc(n)}<button data-act="hm-unchip" data-k="${i}" aria-label="${L(`移除 ${esc(n)}`, `Remove ${esc(n)}`)}">${I.x}</button></span>`).join('')}`;
+  const chips = () => `${H.skill ? `<span class="chip0">${I.spark}${tx(SKILLS.find((s) => s[0] === H.skill)[1])}<button data-act="hm-unchip" data-k="skill" aria-label="${L('移除技能', 'Remove skill')}">${I.x}</button></span>` : ''}${H.files.map((n, i) => `<span class="chip0" title="${esc(n)}">${I.note}<span>${esc(n)}</span><button data-act="hm-unchip" data-k="${i}" aria-label="${L(`移除 ${esc(n)}`, `Remove ${esc(n)}`)}">${I.x}</button></span>`).join('')}`;
   function composer() {
-    return `<div class="box ${H.text ? 'typed' : ''} ${H.sending ? 'busy' : ''}" id="hmBox">
+    return `<div class="box ${H.text ? 'typed' : ''} ${H.sending ? 'busy' : ''} ${H.files.length || H.skill ? 'has' : ''}" id="hmBox">
       <div class="in"><textarea id="hmText" rows="1" aria-label="${L('想拍什么？写一句话或贴上剧本', 'What do you want to film? Write a line or paste a script')}" aria-describedby="hmHint" ${H.sending ? 'readonly' : ''}>${esc(H.text)}</textarea>
         <div class="ph" aria-hidden="true"><b>${L('想拍什么？', 'What do you want to film?')}</b><span>${L('写一句话或贴上剧本，AI 助手把它拍成短片', 'Write a line or paste a script. Your AI assistant turns it into a short film')}</span></div></div>
       <div class="chips" id="hmChips">${chips()}</div>
@@ -274,7 +278,7 @@
   function sync() {
     const put = (id, v) => { const n = document.getElementById(id); if (n && n.innerHTML !== v) n.innerHTML = v; return n; };
     const b = document.getElementById('hmBox'); if (!b) return;
-    b.classList.toggle('typed', !!H.text); b.classList.toggle('busy', !!H.sending);
+    b.classList.toggle('typed', !!H.text); b.classList.toggle('busy', !!H.sending); b.classList.toggle('has', !!(H.files.length || H.skill));
     document.getElementById('hmText').readOnly = !!H.sending;
     put('hmChips', chips()); put('hmHint', hint()); put('hmWho', who()).hidden = !who();
     put('hmSend', H.sending ? '<span class="spin"></span>' : icon.up).classList.toggle('on', ready());
@@ -290,11 +294,20 @@
     : pin('new', L('项目是一条胶片', 'A project is a strip of film'), L('首页只放两部：有事要你处理的在前，其余按最近。片名旁边最多一句话，点开就能处理。其余项目在侧栏和“全部项目”。画面需要项目列表接口提供镜头缩略图；在首页回答助手的提问涉及编辑权，需要先定方案。', 'Home shows two films: ones that need you first, then the latest. At most one line sits beside the title. The list API needs shot thumbnails, and answering here needs a decision on edit sessions.'), 'left:calc(var(--g) - 26px);top:0')}</div>`);
   };
   /* 刚新建的在最前，然后是有事要处理的，其余按最近 */
-  const rank = (f) => (f.idea ? 2 : alert(f) ? 1 : 0);
-  const homeFilms = () => [...H.films].sort((a, b) => rank(b) - rank(a)).slice(0, 2).map((f, i) => film(f, { lead: i === 0 })).join('');
+  const rank = (f) => (f.id === H.last ? 2 : alert(f) ? 1 : 0);
+  /* 建了但没动过的空项目不占位置 */
+  const idle = (f) => f.blank && f.name.zh === '未命名项目' && !(f.board && (f.board.nodes.length || f.board.msgs.length));
+  const films = () => H.films.filter((f) => !idle(f));
+  /* 停在首页时不换位置，免得处理完一部就跳走；离开再回来才重排 */
+  const homeFilms = () => {
+    const top = films().sort((a, b) => rank(b) - rank(a));
+    const kept = (H.order || []).map((id) => films().find((f) => f.id === id)).filter(Boolean);
+    const list = [...top.filter((f) => f.id === H.last && !(H.known || []).includes(f.id)), ...kept, ...top.filter((f) => !kept.includes(f))].filter((f, i, a) => a.indexOf(f) === i).slice(0, 2);
+    H.order = list.map((f) => f.id); H.known = H.films.map((f) => f.id); return list.map((f, i) => film(f, { lead: i === 0 })).join('');
+  };
   const TABS = () => [['all', L('全部', 'All')], ['need', L('要处理', 'Needs you')], ['serie', L('按系列', 'By series')]];
   function listHtml() {
-    const q = H.q.trim().toLowerCase(); const all = H.scene === 'first' ? [] : H.films;
+    const q = H.q.trim().toLowerCase(); const all = H.scene === 'first' ? [] : films();
     const list = all.filter((f) => (H.filter !== 'need' || alert(f)) && (!q || [f.name.zh, f.name.en, ...f.shots.map((s) => tx(s.t) || '')].some((v) => String(v).toLowerCase().includes(q))));
     if (!list.length) return `<p class="none">${all.length ? L('没有找到。换个词，或者看看“全部”。', 'Nothing found. Try another word, or choose All.') : L('还没有项目。回到首页，写一句话就能开始。', 'No projects yet. Go to Home and write one line to start.')}</p>`;
     const row = (f) => film(f, { list: true });
@@ -348,7 +361,7 @@
     mute();
     setTimeout(tickStart, 0);
   }
-  window.addEventListener('hashchange', () => { if (OD.route() !== 'projects') H.q = ''; document.body.classList.remove('side-open'); }, true);
+  window.addEventListener('hashchange', () => { H.order = H.known = null; if (OD.route() !== 'projects') H.q = ''; document.body.classList.remove('side-open'); }, true);
 
   /* ---------- 模拟进度 ---------- */
   function tickStart() {
@@ -374,8 +387,8 @@
 
   /* ---------- 弹层 ---------- */
   let from = null; let from2 = null; let cur = null;
-  const back = () => setTimeout(() => { if (document.activeElement === document.body && isHome() && !document.querySelector('.pop, #layer .modal')) focusKey(from, from2, '#hmList .nm', '#hmFilms .nm', '#hmText'); }, 40);
-  const ocp = OD.closePop; OD.closePop = (silent) => { const had = OD.popOpen(); ocp(silent); if (had && !silent) { H.pan = null; if (H.need) { H.need = false; sync(); } back(); } };
+  const back = () => setTimeout(() => { if (document.activeElement === document.body && !document.querySelector('.pop, #layer .modal')) focusKey(from, from2, '#hmList .nm', '#hmFilms .nm', '#hmText'); }, 40);
+  const ocp = OD.closePop; OD.closePop = (silent) => { const had = OD.popOpen(); if (had) H.shut = Date.now(); ocp(silent); if (had && !silent) { H.pan = null; if (H.need) { H.need = false; sync(); } back(); } };
   const done = () => { OD.closePop(true); H.pan = null; paint(); back(); };
   const pop = (el, html, w, o) => {
     from = keyOf(el); from2 = near(el); H.pan = null;
@@ -384,7 +397,7 @@
     return cur;
   };
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (document.body.classList.contains('side-open') && !document.querySelector('.pop')) A['hm-side'](); back(); return; }
+    if (e.key === 'Escape') { if (document.body.classList.contains('side-open') && !(Date.now() - (H.shut || 0) < 80)) A['hm-side'](); back(); return; }
     const p = document.querySelector('.pop.hp'); if (!p || !/^Arrow(Up|Down)$/.test(e.key)) return;
     const l = [...p.querySelectorAll('button')]; const i = l.indexOf(document.activeElement);
     e.preventDefault(); l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus();
@@ -393,7 +406,7 @@
   const film1 = (id) => H.films.find((f) => f.id === id);
   const oi = (ic, b, s, act, o = {}) => `<${act ? 'button' : 'div'} class="oi ${o.cur ? 'cur' : ''} ${o.off ? 'off' : ''} ${o.cls || ''}" ${act ? `data-act="${act}"` : ''} ${o.d || ''}>${ic || ''}<span class="c"><b>${b}</b>${s ? `<span>${s}</span>` : ''}</span>${o.r ? `<span class="s">${o.r}</span>` : ''}</${act ? 'button' : 'div'}>`;
   const tick = I.check.replace('<svg', '<svg class="ck"');
-  const stOf = (d) => (d.st === 'login' && H.login[d.id] ? 'ready' : d.st);
+  const stOf = (d) => (d.st === 'login' && (H.login[d.id] || (S.ui.hx || {})[d.id] === 'ready') ? 'ready' : d.st);
 
   /* 助手名字后面的面板：先看四行，点哪行换哪行 */
   const place = (k) => { if (k === 'director') { const d = director(); return d ? (d.own ? '' : L('联网', 'Online')) : ''; } if (H.dl[k] !== undefined) return `<span data-dl="${k}">${H.dl[k]}%</span>`; const id = H.crew[k]; return !id ? '' : local(id) ? L('本机', 'This computer') : L('云端', 'Online'); };
@@ -402,7 +415,7 @@
     if (k === 'root') return `${SEATS.map(([id, role, ic]) => `<button class="pr" data-act="hm-pan" data-k="${id}">${id === 'director' && director() ? lg(director().id) : I[ic]}<small>${tx(role)}</small><b>${val(id)}</b><span class="s ${local(H.crew[id]) && id !== 'director' ? 'here' : ''}">${place(id)}</span>${I.chev}</button>`).join('')}<p class="ft">${route()}</p>`;
     const head = (t) => `<button class="bk" data-act="hm-pan" data-k="root">${I.chev}${t}</button>`;
     if (k === 'director') {
-      const row = (d) => { const st = stOf(d); return oi(lg(d.id), tx(d.name), goes(d), st === 'ready' ? 'hm-dir' : st === 'setup' ? 'go' : 'hm-login0', { d: st === 'setup' ? 'data-href="#/cloud"' : `data-id="${d.id}"`, cur: H.crew.director === d.id, r: H.crew.director === d.id ? tick : st === 'login' ? L('需要登录', 'Sign in needed') : st === 'setup' ? L('需要填写', 'Needs setup') : '' }); };
+      const row = (d) => { const st = stOf(d); return oi(lg(d.id), tx(d.name), goes(d), st === 'ready' ? 'hm-dir' : st === 'setup' ? 'hm-setup' : 'hm-login0', { d: `data-id="${d.id}"`, cur: H.crew.director === d.id, r: H.crew.director === d.id ? tick : st === 'login' ? L('需要登录', 'Sign in needed') : st === 'setup' ? L('需要填写', 'Needs setup') : '' }); };
       const l = DIRECTORS.filter((d) => d.st !== 'missing').sort((a, b) => (stOf(a) === 'ready' ? 0 : 1) - (stOf(b) === 'ready' ? 0 : 1));
       return `${H.need ? `<h4>${L('选一个助手，选好就开始', 'Choose an assistant to start')}</h4>` : head(tx(SEATS[0][1]))}${l.map(row).join('')}${row(BUILTIN)}<hr>${oi(I.plus, L('安装其他助手', 'Install another assistant'), '', 'go', { d: 'data-href="#/integrations"' })}`;
     }
@@ -425,8 +438,9 @@
     cur.innerHTML = `<button class="bk" data-act="hm-pan" data-k="director">${I.chev}${L(`登录 ${d.name}`, `Sign in to ${d.name}`)}</button><p class="no">${L('在终端里运行这行命令，登录后回到这里。', 'Run this in a terminal, sign in, then come back.')}</p><div class="cmd"><code>${d.cmd}</code><button data-act="hm-copy">${L('复制', 'Copy')}</button></div><button class="go" data-act="hm-login" data-id="${d.id}">${L('我已登录', 'I’ve signed in')}</button>`;
     cur.querySelector('[data-act=hm-copy]').focus();
   };
+  A['hm-setup'] = () => { OD.closePop(true); S.ui.cloudKind = 'agent'; location.hash = '#/cloud'; };
   A['hm-copy'] = (el) => { if (navigator.clipboard) navigator.clipboard.writeText(el.previousElementSibling.textContent).catch(() => {}); el.textContent = L('已复制', 'Copied'); };
-  A['hm-login'] = (el) => { H.login[el.dataset.id] = true; A['hm-dir'](el); };
+  A['hm-login'] = (el) => { H.login[el.dataset.id] = true; (S.ui.hx = S.ui.hx || {})[el.dataset.id] = 'ready'; A['hm-dir'](el); };
 
   A['hm-plus'] = (el) => !H.sending && pop(el, `${oi(I.upload, L('剧本或素材', 'Script or media'), L('文档、表格、图片、视频、音频', 'Documents, sheets, images, video, audio'), 'hm-file')}${oi(I.spark, L('使用技能', 'Use a skill'), L('按现成的步骤来做', 'Follow a ready-made process'), 'hm-skill', { r: I.chev })}`, 270, { gap: 20 });
   A['hm-skill'] = () => { cur.innerHTML = `<h4>${L('技能', 'Skills')}</h4>${SKILLS.map(([id, n, d]) => oi('', tx(n), tx(d), 'hm-skillset', { d: `data-id="${id}"`, cur: H.skill === id, r: H.skill === id ? tick : '' })).join('')}`; cur.querySelector('button').focus(); };
@@ -451,17 +465,25 @@
   A['hm-egdl'] = () => { OD.closePop(true); OD.toast(L('正在下载示例，好了会自动打开（原型不会真的下载）', 'Downloading. It opens when ready (not a real download)')); };
 
   /* ---------- 动作 ---------- */
-  document.addEventListener('click', (e) => { if (document.body.classList.contains('side-open') && !e.target.closest('.side, .pop')) { e.preventDefault(); e.stopPropagation(); A['hm-side'](); } }, true);
+  document.addEventListener('click', (e) => { if (innerWidth <= 900 && document.body.classList.contains('side-open') && !e.target.closest('.side, .pop, #layer')) { e.preventDefault(); e.stopPropagation(); A['hm-side'](); } }, true);
+  window.addEventListener('resize', () => { if (innerWidth > 900) document.body.classList.remove('side-open'); });
+  document.addEventListener('click', (e) => { if (e.target.closest('.side a')) document.body.classList.remove('side-open'); });
   A['hm-side'] = () => { document.body.classList.toggle(innerWidth <= 900 ? 'side-open' : 'side-off'); setTimeout(() => { const n = [...document.querySelectorAll('.hs-t')].find((x) => x.offsetParent); if (n) n.focus({ preventScroll: true }); }, 0); };
-  A['hm-find'] = () => { H.find = true; if (OD.route() === 'projects') OD.render(true); else location.hash = '#/projects'; };
+  A['hm-find'] = () => { H.find = true; document.body.classList.remove('side-open'); if (OD.route() === 'projects') OD.render(true); else location.hash = '#/projects'; };
   A['hm-filter'] = (el) => { H.filter = el.dataset.k; document.querySelectorAll('.tabs button[data-k]').forEach((n) => n.setAttribute('aria-pressed', n === el)); document.getElementById('hmList').innerHTML = listHtml(); };
   const seen = (f) => { if (f.say && f.say.act === 'hm-open') delete f.say; };
   const go = () => { if (location.hash === '#/canvas/blank') OD.render(); else location.hash = '#/canvas/blank'; };
   OD.newFilm = () => {
-    let f = H.films.find((x) => x.blank && x.board && !x.board.nodes.length);
-    if (!f) { f = { id: `n${H.n += 1}`, blank: true, name: T('未命名项目', 'Untitled project'), at: T('刚刚', 'just now'), shots: [] }; if (H.scene === 'first') { H.scene = 'back'; H.films = []; } H.films.unshift(f); }
+    let f = H.films.find((x) => x.board && idle(x));
+    if (!f) { f = blankFilm(); }
     OD.openFilm(f.name, [], f); go();
   };
+  /* 从标签直接进画布时，也给它一个项目 */
+  function adopt() { const f = H.films.find((x) => x.board && idle(x)) || blankFilm(); f.board = S.ui.boards.blank; f.board.name = f.name; }
+  function blankFilm() {
+    const f = { id: `n${H.n += 1}`, blank: true, name: T('未命名项目', 'Untitled project'), at: T('刚刚', 'just now'), shots: [] };
+    if (H.scene === 'first') { H.scene = 'back'; H.films = []; } H.films.unshift(f); H.last = f.id; return f;
+  }
   A['hm-blank'] = () => { OD.closePop(true); OD.newFilm(); };
   A['hm-open'] = (el, ev) => {
     const hit = ev && ev.target && ev.target.closest && ev.target.closest('.fr.ko');
@@ -479,13 +501,14 @@
     m.querySelector('#hmNameOk').onclick = ok; i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) ok(); };
   };
   A['hm-del'] = (el) => {
-    const f = film1(el.dataset.id); OD.closePop(true); const busy = count(f, 'gen', 'wait') || (f.say && f.say.who && f.say.kind !== 'ask'); const n = esc(tx(f.name));
+    const f = film1(el.dataset.id); OD.closePop(true); const bd = f.board; const busy = count(f, 'gen', 'wait') || (bd && (bd.building || (bd.mrun && bd.mrun.st === 'run') || bd.nodes.some((x) => x.st === 'gen' || x.st === 'queue'))) || (f.say && f.say.who && f.say.kind !== 'ask'); const n = esc(tx(f.name));
     const m = OD.modal(busy ? L('现在不能删除', 'Can’t delete right now') : L(`删除《${n}》？`, `Delete “${n}”?`), `<div>${busy ? L('还有任务在进行。等它完成，或先打开项目停止任务。', 'Work is still in progress. Wait for it to finish, or open the project and stop it.') : L('会移到系统回收站，可以从那里恢复。', 'It moves to your system’s recycle bin, where you can restore it.')}</div><div class="mbtn"><button class="btn" data-act="close">${busy ? L('知道了', 'OK') : L('取消', 'Cancel')}</button>${busy ? '' : `<button class="btn danger" id="hmDel">${L('删除', 'Delete')}</button>`}</div>`);
     m.querySelector('.btn[data-act=close]').focus();
-    const b = m.querySelector('#hmDel'); if (b) b.onclick = () => { H.films = H.films.filter((x) => x !== f); OD.closeModal(); paint(); OD.toast(L('已移到系统回收站', 'Moved to the recycle bin')); };
+    const b = m.querySelector('#hmDel'); if (b) b.onclick = () => { H.films = H.films.filter((x) => x !== f); if (bd && S.ui.boards.blank === bd) OD.openFilm(null, [], {}); OD.closeModal(); paint(); OD.toast(L('已移到系统回收站', 'Moved to the recycle bin')); };
   };
   A['hm-ask'] = (el) => pop(el, `<h4>${L('他拉紧雨衣，用哪一张？', 'He pulls his raincoat tight. Which one?')}</h4><div class="pick">${[['lh-man-coat', L('黄色雨衣', 'Yellow coat')], ['lh-red-coat', L('红色雨衣', 'Red coat')]].map(([i, t]) => `<button data-act="hm-answer" data-v="${i}"><img src="${IMG}${i}.webp" alt=""><span>${t}</span></button>`).join('')}</div>`, 372);
   A['hm-answer'] = (el) => { const f = film1('keeper'); const s = f.shots[4]; s.to = el.dataset.v; s.st = 'wait'; f.say = { who: 'claudecode', until: 4, text: T('第 5 镜选好了，正在排队', 'Shot 5 is chosen and queued') }; done(); };
+  A['hm-pick5'] = (el) => { const f = film1('keeper'); const s = f.shots[4]; s.to = el.dataset.v; s.st = 'wait'; delete f.say; OD.redoShot(4, el.dataset.v); };
   A['hm-fix'] = (el) => pop(el, `<p class="no">${vram() ? L('显卡内存不够。提示词和参考图都还在。', 'Not enough graphics memory. The prompt and references are still there.') : L('视频服务没有按时返回。提示词和参考图都还在。', 'The video service didn’t respond in time. The prompt and references are still there.')}</p>${(vram() ? [[L('降低清晰度再试', 'Try again at a lower resolution'), L('本机生成，480p', 'On this computer, 480p')], [L('先停掉图片模型再试', 'Stop the image model, then retry'), L('本机生成，画质不变', 'On this computer, same quality')], [L('这一镜改用云端', 'Use the online service for this shot'), L('发给 MiniMax，可能计费', 'Goes to MiniMax; may cost money')]] : [[L('再试一次', 'Try again'), L('仍发给 MiniMax，可能再次计费', 'Goes to MiniMax again; may cost money again')]]).map(([b, s]) => oi('', b, s, 'hm-retry')).join('')}`, 290);
   A['hm-retry'] = () => { const s = film1('cat').shots[3]; if (s.st === 'ko') { s.to = s.img; s.img = null; s.st = 'wait'; } done(); };
 
@@ -520,9 +543,9 @@
     const f = { id: `n${H.n += 1}`, idea: t, name: T(nm, nm), at: T('刚刚', 'just now'), shots: [], enter: true, stage: T('剧本写好后，镜头会出现在这里', 'Shots appear here once the script is ready'), say: say('正在写剧本', 'Writing the script'),
       extra: add.length ? T(`\n${add.map((x) => x[0]).join('\n')}`, `\n${add.map((x) => x[1]).join('\n')}`) : null,
       steps: [(x) => { if (x.board && x.board.drafted) return; x.script = true; x.stage = T('剧本写好了，看过后再拆成镜头', 'The script is ready. Shots come after you read it'); x.say = say('剧本写好了，等你看', 'The script is ready to read', { kind: 'ask', act: 'hm-open' }); }] };
-    f.onDraft = () => { f.script = true; f.stage = T('剧本在画布上，看过后再拆成镜头', 'The script is on the canvas. Shots come after you read it'); f.say = say('剧本写好了，等你看', 'The script is ready to read', { kind: 'ask', act: 'hm-open' }); if (OD.route() === 'canvas') seen(f); };
+    f.onDraft = (shown) => { f.script = true; f.stage = T('剧本在画布上，看过后再拆成镜头', 'The script is on the canvas. Shots come after you read it'); f.say = say('剧本写好了，等你看', 'The script is ready to read', { kind: 'ask', act: 'hm-open' }); if (shown && OD.route() === 'canvas') seen(f); };
     if (H.scene === 'first') { H.scene = 'back'; H.films = []; }
-    H.films.unshift(f); H.text = ''; H.files = []; H.skill = null;
+    H.films.unshift(f); H.last = f.id; H.text = ''; H.files = []; H.skill = null;
     if (stay) { if (OD.route() === 'home') { OD.render(true); focusKey('#hmText'); } else paint(); return; }
     OD.openFilm(f.name, [], f); go();
   }

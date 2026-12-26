@@ -115,12 +115,30 @@
   }
   G.add = addNode;
   const pic = (n) => (n.img ? `<img src="assets/img/home/${n.img}.webp" alt="" style="width:100%;height:100%;object-fit:cover;display:block${n.sk ? ';filter:brightness(.7)' : ''}">` : scene(n.sc, { caption: false }));
+  const mark = (s) => `${s.st} ${s.img}`;
+  const look = (s) => {
+    const has = s.img && s.st !== 'ko'; const done = has && s.st === 'done';
+    return { was: mark(s), type: s.kind === 'image' || (has && !done) ? 'image' : 'video', ko: s.st === 'ko', img: s.img, sk: has && !done, st: has ? 'done' : 'idle', vers: has ? 1 : 0, adopted: has ? 1 : 0, cnt: 1, pick: 0 };
+  };
   /* 从首页打开项目：把镜头放到画布上；刚发送的想法先变成剧本节点 */
   OD.openFilm = (name, shots, f = {}) => {
-    OD.stopLoop('gbuild'); OD.stopLoop('gq-blank');
-    const p = 'blank'; const sig = shots.map((s) => `${s.img}${s.st}`).join();
-    if (f.board && f.sig === sig) { S.ui.boards.blank = f.board; f.board.name = name; f.board.fitNext = true; if (f.board.nodes.some((n) => n.st === 'gen' || n.st === 'queue')) runQ(p); return; }
-    S.ui.boards.blank = freshBoard(); const b = B('blank'); b.name = name; b.fitNext = true; b.mine = !!(shots.length || f.idea || f.doc); f.board = b; f.sig = sig;
+    OD.stopLoop('gbuild'); OD.stopLoop('gq-blank'); OD.stopLoop('mauto-blank');
+    const p = 'blank';
+    /* 首页上重试、还没出图的镜头，在画布上接着排队 */
+    const wake = (o) => {
+      o.nodes.forEach((n) => { if (n.shot && !n.shot.img && /^(wait|gen)$/.test(n.shot.st) && n.st !== 'gen' && n.st !== 'queue') { n.img = n.shot.to; n.ko = false; enqueue(p, n); } });
+      if (o.nodes.some((n) => n.st === 'gen' || n.st === 'queue')) runQ(p);
+      if (o.building && o.build) o.build();
+      if (o.mrun && o.mrun.st === 'run' && OD.motionLoop) OD.motionLoop(p);
+    };
+    if (f.board) {
+      const o = S.ui.boards.blank = f.board; o.name = name; o.fitNext = true;
+      /* 首页上有进展的镜头换成新画面，用户自己改过的节点不动 */
+      o.nodes.forEach((n) => { if (n.shot && n.st !== 'gen' && n.st !== 'queue' && n.was !== mark(n.shot)) Object.assign(n, look(n.shot)); });
+      wake(o);
+      return;
+    }
+    S.ui.boards.blank = freshBoard(); const b = B('blank'); b.name = name; b.fitNext = true; b.mine = !!(shots.length || f.idea || f.doc); f.board = b;
     const tw = (v) => (typeof v === 'string' ? T(v, v) : v);
     const put = (type, x, y, title, o) => addNode(p, type, { pos: [x, y], exact: true, title, noSel: true, st: 'done', vers: 1, adopted: 1, ...o });
     if (f.idea) {
@@ -132,21 +150,22 @@
         const nd = put('text', 420, 80, T('剧本草稿', 'Script draft'), { text: T(`${f.idea}\n\n开场：交代地点和人物\n转折：平静被打破\n高潮：人物做出选择\n结尾：停在一个画面上`, `${f.idea}\n\nOpening: the place and the person\nTurn: the calm breaks\nPeak: a choice is made\nEnding: hold on one image`) });
         b.wires.push([src.id, nd.id]);
         say(p, 'bot', T('剧本草稿放在画布上了（原型示意）。可以直接改字；没问题的话，我就拆成镜头。', 'The script draft is on the canvas (sample text). Edit it directly, or tell me to split it into shots.'));
-        if (f.onDraft) f.onDraft();
+        if (f.onDraft) f.onDraft(b.onScreen !== false);
       };
       if (f.script) draft(); else {
         say(p, 'bot', T('收到。我先把它写成剧本，写好放在画布上给你看。', 'Got it. I’ll write a script first and put it on the canvas for you.'));
-        setTimeout(() => { if (b.drafted || f.board !== b) return; const keep = S.ui.boards.blank; S.ui.boards.blank = b; draft(); S.ui.boards.blank = keep; b.fitNext = true; if (keep === b && OD.route() === 'canvas') OD.refresh(true); }, 3200);
+        setTimeout(() => { if (b.drafted || f.board !== b) return; const keep = S.ui.boards.blank; S.ui.boards.blank = b; b.onScreen = keep === b && OD.route() === 'canvas'; draft(); S.ui.boards.blank = keep; b.fitNext = true; if (keep === b && OD.route() === 'canvas') OD.refresh(true); }, 3200);
       }
     } else if (f.doc) put('text', 80, 80, T('剧本', 'Script'), { text: f.doc });
-    else if (f.say && f.say.kind === 'ask') { S.assistant = true; say(p, 'bot', tw(f.say.text)); }
+    else if (f.say && f.say.kind === 'ask') { S.assistant = true; say(p, f.say.pick ? 'pick' : 'bot', f.say.ask || tw(f.say.text), { pick: f.say.pick, act: f.say.act2 }); }
     const bad = shots.findIndex((s) => s.st === 'ko');
     if (bad >= 0) { S.assistant = true; say(p, 'bot', T(`第 ${bad + 1} 镜没有生成出来：${tw(f.why).zh}提示词和参考图都还在，可以直接在这一镜上再试一次。`, `Shot ${bad + 1} did not generate. ${tw(f.why).en} The prompt and references are still there, so you can try again on the shot itself.`)); }
     const cols = shots.length > 12 ? 8 : 3;
     shots.forEach((s, i) => {
-      const has = s.img && s.st !== 'ko'; const pic1 = s.kind === 'image';
-      addNode(p, pic1 || (has && s.st !== 'done') ? 'image' : 'video', { pos: [60 + (i % cols) * 330, 60 + Math.floor(i / cols) * 250], exact: true, title: pic1 ? T(`图片 ${i + 1}`, `Image ${i + 1}`) : T(`镜头 ${i + 1}`, `Shot ${i + 1}`), prompt: s.t || '', dur: s.d || 5, noSel: true, ...(has ? { img: s.img, sk: s.st !== 'done', st: 'done', vers: 1, adopted: 1, cnt: 1, pick: 0 } : s.st === 'ko' ? { img: s.img, ko: true, shot: s } : {}) });
+      const l = look(s); const pic1 = s.kind === 'image';
+      addNode(p, l.type, { pos: [60 + (i % cols) * 330, 60 + Math.floor(i / cols) * 250], exact: true, title: pic1 ? T(`图片 ${i + 1}`, `Image ${i + 1}`) : T(`镜头 ${i + 1}`, `Shot ${i + 1}`), prompt: s.t || '', dur: s.d || 5, noSel: true, shot: s, ...l });
     });
+    wake(b);
   };
   Object.assign(G, { ups, byId, B, proj, title, titleT, say, esc });
 
@@ -163,8 +182,9 @@
   }
   function finish(p, n) {
     const b = B(p);
-    n.vers += 1; n.pct = 100;
+    n.vers += 1; n.pct = 100; n.ko = false;
     if (n.type === 'video' && n.adopted) n.st = 'cand'; else { n.st = 'done'; n.adopted = n.vers; }
+    if (n.shot && n.type === 'video' && n.st === 'done') { const s = n.shot; s.img = n.img || s.to || s.img; s.st = 'done'; delete s.to; delete s.p; n.img = s.img; n.was = mark(s); }
     if (n.type === 'text') n.text = n.genKind === 'polish' && tx(n.text).trim() ? `${tx(n.text)}\n${L('（已润色：句子更短，语气更轻松）', '(Polished: shorter lines, lighter tone)')}` : SCRIPT;
     if (n.type === 'board') n.rows = ROWS();
     if (n.type === 'image') { n.cnt = S.ui.cv.comp.imgN; n.pick = n.cnt === 1 ? 0 : null; }
@@ -209,7 +229,7 @@
       }
       case 'video': {
         if (n.ko && !n.vers) return `<div class="nbody" style="position:relative;aspect-ratio:16/9"><div class="gph" style="color:#f0a3a3">${I.video}<span>${L('没有生成出来', 'Did not generate')}</span>${n.st === 'gen' || n.st === 'queue' ? '' : `<button class="btn sm" data-act="gretry" data-id="${n.id}" style="margin-top:8px">${L('再试一次', 'Try again')}</button>`}</div>${ov(n)}</div>`;
-        let inner = ph('video', n.mode === 'cont' ? L('接续：画面和声音从上一段结尾接着生成', 'Continue: picks up from the previous clip') : L('连一张参考图或写提示词，点发送生成', 'Connect a reference or write a prompt, then send'));
+        let inner = n.shot && !n.vers && (n.st === 'gen' || n.st === 'queue') ? '' : ph('video', n.mode === 'cont' ? L('接续：画面和声音从上一段结尾接着生成', 'Continue: picks up from the previous clip') : L('连一张参考图或写提示词，点发送生成', 'Connect a reference or write a prompt, then send'));
         if (n.adopted) inner = `<div style="position:absolute;inset:0;${hue(n.adopted)}">${n.motionSrc && OD.motionThumb ? OD.motionThumb(p, n.motionSrc) : pic(n)}</div><span class="gplay">${I.play}</span><div class="ncap">${n.mode === 'cont' ? `<span class="lock">${L('接续', 'Continue')}</span>` : ''}<span class="lock" style="background:#2a2a2f;color:var(--text-2)">${n.dur || 5}s</span>${n.vers > 1 ? `<span class="lock" style="background:#2a2a2f;color:var(--text-2)">v${n.adopted}/${n.vers}</span>` : ''}</div>`;
         const cand = n.st === 'cand' ? `<div class="cand-bar"><span>${L(`新候选 v${n.vers}`, `New v${n.vers}`)}</span><button data-act="gadopt" data-id="${n.id}">${L('采用', 'Adopt')}</button><button class="ghost" data-act="gkeep" data-id="${n.id}">${L(`保留 v${n.adopted}`, `Keep v${n.adopted}`)}</button></div>` : '';
         return `<div class="nbody" style="position:relative;aspect-ratio:16/9">${inner}${cand}${ov(n)}</div>`;
@@ -585,6 +605,14 @@
     say(p, 'cmd', `opendirector ${cmd} --node ${n.id}${n.type === 'video' && n.vers ? ' --as-candidate' : ''}`);
     OD.closePop(true); OD.refresh(); runQ(p);
   };
+  /* 在画布上回答“用哪张图”，再生成这一镜 */
+  OD.redoShot = (i, img) => {
+    const b = B('blank'); const n = b.nodes.find((x) => x.shot && x.title && x.title.zh === `镜头 ${i + 1}`); if (!n) return;
+    const m = b.msgs.find((x) => x.k === 'pick' && !x.done); if (m) m.done = true;
+    Object.assign(n, { type: 'video', img, sk: false, vers: 0, adopted: 0 });
+    say('blank', 'bot', T(`好，就用这张。正在生成第 ${i + 1} 镜。`, `Got it. Generating shot ${i + 1} with that picture.`));
+    enqueue('blank', n); OD.refresh(true); runQ('blank');
+  };
   OD.acts.gretry = (el) => {
     const p = proj(); const n = node(el); if (!n || n.st === 'gen' || n.st === 'queue') return;
     if (n.shot) { n.shot.to = n.shot.img; n.shot.img = null; n.shot.st = 'wait'; }
@@ -678,7 +706,7 @@
     const cur = proj();
     OD.pop(el, `<div class="pop-sec">${L('打开的画布', 'Open canvases')}</div>
       <div class="pop-item ${cur === 'demo' ? 'cur' : ''}" data-act="go" data-href="#/canvas"><span class="pi-thumb">${scene(2, { caption: false })}</span><div style="flex:1"><b>${L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue')}</b><div class="dim">${L('示例项目 · 助手已推进到第 5 阶段', 'Sample · assistant at stage 5')}</div></div></div>
-      <div class="pop-item ${cur === 'blank' ? 'cur' : ''}" data-act="go" data-href="#/canvas/blank"><span class="pi-ico">${I.canvas}</span><div style="flex:1"><b>${B('blank').name ? esc(tx(B('blank').name)) : L('未命名画布', 'Untitled canvas')}</b><div class="dim">${L(`${G.count('blank')} 个节点`, `${G.count('blank')} nodes`)}</div></div></div>
+      <div class="pop-item ${cur === 'blank' ? 'cur' : ''}" data-act="go" data-href="#/canvas/blank"><span class="pi-ico">${I.canvas}</span><div style="flex:1"><b>${B('blank').name ? esc(tx(B('blank').name)) : L('未命名画布', 'Untitled canvas')}</b><div class="dim">${L(`${G.count('blank')} 个节点`, `${G.count('blank')} node${G.count('blank') === 1 ? '' : 's'}`)}</div></div></div>
       <div class="pop-item" data-act="gnew-blank"><span class="pi-ico">${I.plus}</span><div style="flex:1"><b>${L('新建空白画布', 'New blank canvas')}</b><div class="dim">${L('不影响现在的项目', 'Your current project stays as it is')}</div></div></div>`, { w: 320, below: true });
   };
   OD.acts['gnew-blank'] = () => { OD.closePop(true); OD.newFilm(); if (location.hash === '#/canvas/blank') OD.render(); else location.hash = '#/canvas/blank'; };
@@ -690,6 +718,7 @@
     if (m.k === 'cmd') return `<div class="tool-call">${I.terminal}<code>${t}</code></div>`;
     if (m.k === 'plan' && OD.motionPlanMsg) return OD.motionPlanMsg('blank', m);
     if (m.k === 'skill' && OD.skillMsg) return OD.skillMsg('blank', m);
+    if (m.k === 'pick') return `<div class="msg bot">${t}${m.done ? '' : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px">${m.pick.map(([v, lb]) => `<button data-act="${m.act}" data-v="${v}" style="text-align:left"><img src="assets/img/home/${v}.webp" alt="" style="display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px"><span style="display:block;padding:5px 2px 0">${tx(lb)}</span></button>`).join('')}</div>`}</div>`;
     if (m.k === 'gate') return `<div class="stagebox"><div class="sh">${m.done ? I.check : I.warn}<b>${m.done ? L('已决定', 'Decided') : L('需要你决定', 'Your call')}</b></div><div class="sb">${t}</div>${m.done ? '' : `<div class="gate">${m.btns.map(([act, lb], i) => `<button class="btn sm ${i ? '' : 'primary'}" data-act="${act}">${tx(lb)}</button>`).join('')}</div>`}</div>`;
     return `<div class="msg bot">${t}</div>`;
   };
@@ -758,7 +787,7 @@
     ];
     let i = 0;
     OD.refresh();
-    OD.loop('gbuild', 600, () => {
+    b.build = () => OD.loop('gbuild', 600, () => {
       steps[i](); i += 1; B(p).fitNext = true;
       if (i >= steps.length) {
         b.building = false;
@@ -767,6 +796,7 @@
       if (OD.route() === 'canvas' && proj() === p) OD.refresh(true);
       return i < steps.length;
     });
+    b.build();
   };
   const closeGate = (b) => b.msgs.forEach((m) => { if (m.k === 'gate') m.done = true; });
   OD.acts.gstart = () => {
@@ -803,9 +833,9 @@
     const b = B('blank');
     const html = `<div class="canvas-wrap">
       <div class="canvas" id="cv">
-        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${b.name ? esc(tx(b.name)) : L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} nodes`)}</span><span class="meta"><span class="dot ok"></span> ${L('已保存到本机', 'Saved locally')}</span>
+        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${b.name ? esc(tx(b.name)) : L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} node${b.nodes.length === 1 ? '' : 's'}`)}</span><span class="meta"><span class="dot ok"></span> ${L('已保存到本机', 'Saved locally')}</span>
           <span class="spacer"></span>
-          <a class="badge ok" href="#/models" style="height:24px;padding:0 9px">${I.chip}${L(`本地 ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 就绪`, `Local ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 ready`)}</a>
+          ${b.name ? '' : `<a class="badge ok" href="#/models" style="height:24px;padding:0 9px">${I.chip}${L(`本地 ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 就绪`, `Local ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 ready`)}</a>`}
           <button class="btn sm" data-act="toast" data-msg="${L('已导出画布为 PNG', 'Canvas exported as PNG')}">${L('导出画布', 'Export canvas')}</button></div>
         ${G.toolrail('blank')}
         <div id="stageHost" class="stageHost" style="position:absolute;inset:0"><div class="stage" id="stage" style="width:2000px;height:1200px"><svg class="wires" id="gwires" width="2000" height="1200"></svg>${G.nodes('blank')}</div></div>

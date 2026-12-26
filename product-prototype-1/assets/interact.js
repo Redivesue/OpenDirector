@@ -78,7 +78,10 @@
     const ab = document.querySelector('.as-body');
     const abTop = ab ? ab.scrollTop : 0;
     const abBottom = ab ? ab.scrollHeight - ab.clientHeight - ab.scrollTop < 30 : false;
+    /* 助手输入框里没发的字、光标和焦点都要留住 */
+    const t0 = document.getElementById('asText'); const kept = t0 && { v: t0.value, a: t0.selectionStart, b: t0.selectionEnd, f: active === t0 };
     OD.render(true);
+    const t1 = kept && document.getElementById('asText'); if (t1 && kept.v) { t1.value = kept.v; if (kept.f) { t1.focus({ preventScroll: true }); t1.setSelectionRange(kept.a, kept.b); } }
     main.scrollTop = st;
     const nb = document.querySelector('.as-body');
     if (nb) nb.scrollTop = abBottom || OD._scrollChat ? nb.scrollHeight : abTop;

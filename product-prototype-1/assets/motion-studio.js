@@ -523,8 +523,9 @@
     b.mrun = { q: query, kind, topic: topicOf(query), dur: durOf(query, { explainer: 20, card: 6 }[kind] || 12), i: 0, sub: 0, st: 'run', ids: {}, made: [], note: {}, done: [], wait: [], found: {}, t0: performance.now(), calls: 0 };
     G.say(p, 'plan', T('动效成片 · 自主编排', 'Motion cut · autonomous run'));
     OD.refresh();
-    OD.loop(`mauto-${p}`, 520, () => runTick(p));
+    OD.motionLoop(p);
   };
+  OD.motionLoop = (p) => OD.loop(`mauto-${p}`, 520, () => runTick(p));
   OD.acts['motion-auto'] = (el) => OD.motionAuto('blank', el && el.dataset && el.dataset.q);
   OD.acts['motion-stop'] = () => { const r = G.B('blank').mrun; if (r && r.st === 'run') { r.stopAfter = true; OD.toast(L('当前这一步做完后停止', 'Stopping after the current step')); OD.refresh(true); } };
   OD.acts['motion-resume'] = () => { const p = 'blank'; const r = G.B(p).mrun; if (!r || r.st !== 'stopped') return; r.st = 'run'; r.stopAfter = false; G.say(p, 'user', T('继续', 'Continue')); OD.refresh(); OD.loop(`mauto-${p}`, 520, () => runTick(p)); };

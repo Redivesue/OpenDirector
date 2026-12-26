@@ -64,6 +64,7 @@
       setTimeout(() => el.remove(), 2200);
     },
     modal(title, body, foot = '') {
+      if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('#layer')) OD._mf = document.activeElement;
       const layer = document.getElementById('layer');
       layer.innerHTML = `<div class="modal-mask" data-close><div class="modal" role="dialog" aria-modal="true" aria-label="${String(title).replace(/<[^>]*>|"/g, '')}">
         <div class="mh"><h3 style="margin:0">${title}</h3><span style="flex:1"></span>${foot}<button class="icon-btn" data-close aria-label="${L('关闭', 'Close')}">${I.x}</button></div>
@@ -71,7 +72,7 @@
       layer.querySelectorAll('[data-close]').forEach((n) => n.addEventListener('click', (e) => { if (e.target === n || n.tagName === 'BUTTON') OD.closeModal(); }));
       return layer.querySelector('.modal');
     },
-    closeModal() { const l = document.getElementById('layer'); const had = !!l.innerHTML; l.innerHTML = ''; if (had && OD.onModalClose) OD.onModalClose(); },
+    closeModal() { const l = document.getElementById('layer'); const had = !!l.innerHTML; l.innerHTML = ''; if (had && OD.onModalClose) OD.onModalClose(); if (had && OD._mf && OD._mf.isConnected) OD._mf.focus({ preventScroll: true }); OD._mf = null; },
     render,
     start() {
       window.addEventListener('hashchange', render);
@@ -108,11 +109,13 @@
 
   function tabbar(page) {
     if (page === 'home' || page === 'projects') return OD.strip();
+    /* 从首页打开的片子只留“首页”和它自己 */
+    const film = location.hash === '#/canvas/blank' && S.ui.boards && S.ui.boards.blank && S.ui.boards.blank.name;
     const tabs = [
       { id: 'home', icon: 'home', label: L('首页', 'Home') },
-      { id: 'canvas', icon: 'canvas', label: L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue') },
+      ...(film ? [] : [{ id: 'canvas', icon: 'canvas', label: L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue') }]),
       { id: 'canvas/blank', icon: 'plus', label: (S.ui.boards && S.ui.boards.blank && S.ui.boards.blank.name) ? L(S.ui.boards.blank.name.zh, S.ui.boards.blank.name.en).replace(/</g, '&lt;') : L('未命名画布', 'Untitled canvas') },
-      { id: 'timeline', icon: 'timeline', label: L('时间线 · 全屏编辑', 'Timeline · full screen') },
+      ...(film ? [] : [{ id: 'timeline', icon: 'timeline', label: L('时间线 · 全屏编辑', 'Timeline · full screen') }]),
     ];
     const cur = location.hash.replace(/^#\/?/, '') || 'home';
     const on = (id) => cur === id || (id !== 'canvas' && cur.split('/')[0] === id && !id.includes('/'));

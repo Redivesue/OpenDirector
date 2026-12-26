@@ -13,7 +13,7 @@
     { id: 'claude', label: 'Claude Code', bin: 'claude', probe: 'claude auth status --json', login: 'claude auth login', init: 'ready', ver: '2.4.1', out: '{"loggedIn": true}' },
     { id: 'codex', label: 'Codex', bin: 'codex', probe: 'codex login status', login: 'codex login', init: 'needsLogin', ver: '0.98.0', out: 'Not logged in' },
     { id: 'opencode', label: 'OpenCode', bin: 'opencode', probe: null, login: 'opencode', init: 'new', ver: '1.3.2' },
-    { id: 'antigravity', label: 'Antigravity', bin: 'agy', probe: L('读取模型目录', 'read model catalog'), login: 'agy', init: 'needsLogin', ver: '1.1.0', out: '401 Unauthorized' },
+    { id: 'antigravity', label: 'Antigravity', bin: 'agy', probe: L('读取模型目录', 'read model catalog'), login: 'agy', init: 'ready', ver: '1.1.0', out: 'ok' },
     { id: 'pi', label: 'Pi', bin: 'pi', probe: 'pi auth status', login: 'pi auth login <provider>', init: 'ready', ver: '0.7.3', out: 'ok' },
     { id: 'deepseek', label: 'DeepSeek Harness', bin: 'dsh', probe: null, login: 'dsh --profile acp', init: 'notInstalled' },
     { id: 'jiuwenswarm', label: 'JiuwenSwarm', bin: 'jiuwenswarm', probe: null, login: 'jiuwenswarm-init', init: 'notInstalled' },

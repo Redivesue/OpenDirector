@@ -271,7 +271,7 @@ $ opendirector video blockout …
       </div>
       <h2>${L('首页为什么重做', 'Why Home was redone')}</h2>
       <div class="grid g3">
-        <div class="card"><h3>${L('和产品长得一样', 'Matches the product')}</h3><div class="muted">${L('侧栏和配色取自现在的桌面端。去掉了顶栏，平时只看见一个输入框和自己的片子。只有首页和“全部项目”换了新样式。', 'The sidebar and colours come from today’s desktop app. The top bar is gone: you see one box and your films. Only Home and All projects use the new style so far.')}</div></div>
+        <div class="card"><h3>${L('和产品长得一样', 'Matches the product')}</h3><div class="muted">${L('侧栏和配色取自现在的桌面端。去掉了顶栏，平时只看见一个输入框和自己的片子。只有首页和“全部项目”换了新样式，浅色主题也只做了这两页。', 'The sidebar and colours come from today’s desktop app. The top bar is gone: you see one box and your films. Only Home and All projects use the new style and the light theme so far.')}</div></div>
         <div class="card"><h3>${L('看得见本地', 'Local is visible')}</h3><div class="muted">${L('写了字才出现一句话，说明内容发给谁、什么在本机生成。点助手名字能看到每一项用什么、在哪里。不承诺完全离线。', 'Once you write, one line says where your words go and what is made on this computer. Click the assistant name to see each model and where it runs. We don’t promise fully offline.')}</div></div>
         <div class="card"><h3>${L('项目按镜头显示', 'Projects shown by shot')}</h3><div class="muted">${L('一眼看出拍到哪了、哪镜失败、谁在等你。这是以后做系列和项目管理的基础。', 'See how far each film is, what failed and what is waiting. This is the base for series and project management.')}</div></div>
       </div>
@@ -301,7 +301,7 @@ $ opendirector video blockout …
       <h2 style="position:relative">${L('交互建议清单（明早讨论）', 'Interaction ideas (for discussion)')}<small>${L('青色圆点 = 交互建议；「可点体验」的可以直接在原型里试', 'Teal pins = ideas; “Try it” ones are clickable in the prototype')}</small></h2>
       <table class="tbl"><thead><tr><th style="width:34px">#</th><th>${L('建议', 'Idea')}</th><th>${L('为什么', 'Why')}</th><th>${L('在哪看', 'Where')}</th></tr></thead><tbody>
         ${[
-          [L('agent 的提问和失败的镜头，直接在首页处理', 'Handle agent questions and failed shots on Home'), L('本地生成慢，用户会离开；回来第一件事是看结果和做决定', 'Local generation is slow, so people leave; they come back to check and decide'), '#/home', L('《守灯人》片名旁的「第 5 镜等你选图」', '“Shot 5 needs a picture from you” beside The Keeper')],
+          [L('agent 的提问和失败的镜头，直接在首页处理', 'Handle agent questions and failed shots on Home'), L('本地生成慢，用户会离开；回来第一件事是看结果和做决定', 'Local generation is slow, so people leave; they come back to check and decide'), '#/home', L('《守灯人》片名旁的「给第 5 镜选一张图」', '“Choose a picture for shot 5” beside The Keeper')],
           [L('部署时就显示分区能解锁哪些模式', 'Show what each partition unlocks during setup'), L('用户在选择时就知道以后哪些功能会置灰', 'Users learn the trade-off when choosing'), '#/models/setup/2', L('向导第 2 步', 'Setup step 2')],
           [L('一次生成一镜的本地队列，「暂停」只停后续排队', 'Local queue, one shot at a time; pause stops only queued work'), L('本地显存有限；已提交的任务不应因暂停而丢失', 'VRAM is limited; submitted jobs must not be lost'), '#/canvas', L('分镜表「暂停队列」', 'Storyboard “Pause queue”')],
           [L('重新生成 = 新候选，显式「采用」后才进时间线', 'Regenerate = new candidate; adopt explicitly before it reaches the timeline'), L('对应 AGENTS.md 原则 3：生成成功不等于有权覆盖当前内容', 'AGENTS.md principle 3: success does not grant overwrite'), '#/canvas', L('选中镜头 → 重新生成 / 版本', 'Select a shot → Regenerate / versions')],
