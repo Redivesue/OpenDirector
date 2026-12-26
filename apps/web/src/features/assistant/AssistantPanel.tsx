@@ -216,6 +216,7 @@ export function AssistantPanel({
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const [placing, setPlacing] = useState<string | null>(null);
+  const placementError = useRef<string | null>(null);
   const [dismissedDecisionIds, setDismissedDecisionIds] = useState<ReadonlySet<string>>(() => new Set());
   const [questionDraftState, setQuestionDraft] = useState<{
     scope: string;
@@ -1093,11 +1094,14 @@ export function AssistantPanel({
                   disabled={referenceDisabled || !!placing}
                   onClick={async event => {
                     if (event.detail > 1) return;
+                    if (chat.error === placementError.current) chat.setError("");
+                    placementError.current = null;
                     setPlacing(asset.id);
                     try {
                       await onPlaceDocument(asset);
                     } catch (error) {
-                      chat.setError(error instanceof Error ? error.message : t("assistant.panel.insertReferenceFailed"));
+                      placementError.current = error instanceof Error ? error.message : t("assistant.panel.insertReferenceFailed");
+                      chat.setError(placementError.current);
                     } finally {
                       setPlacing(null);
                     }
