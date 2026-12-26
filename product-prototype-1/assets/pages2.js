@@ -252,8 +252,9 @@ $ opendirector video blockout …
 
   /* ---------------- 原型说明（给维护者） ---------------- */
   P.review = function () {
-    const pages = [['#/home', L('首页', 'Home'), L('本地状态、统一输入框、配方入口', 'Local status, one input box, recipes')], ['#/models/setup/1', L('部署向导（5 步）', 'Setup wizard (5 steps)'), L('检测硬件 → 选模型 → 下载 → 启动检测 → 试生成', 'Detect → choose → download → probe → try')], ['#/models', L('本地模型中心', 'Local models'), L('服务表、能力分区、故障与恢复', 'Services, partitions, recovery')], ['#/recipes/explainer', L('配方详情', 'Recipe detail'), L('科普短片的本地版阶段与检查点', 'Local explainer stages and gates')], ['#/canvas', L('画布 + 助手', 'Canvas + assistant'), L('分镜表、角色卡、风格锁定、手法条、阶段推进', 'Storyboard, cast, style lock, craft bar, stages')], ['#/timeline', L('全屏时间线', 'Timeline'), L('剧本字幕、导出预设、三轨交付', 'Script subtitles, presets, stems')], ['#/prompts', L('提示词框架', 'Frameworks'), L('L1 / L2 / L3，带槽位与示例', 'L1/L2/L3 with slots and samples')], ['#/tools', L('专业工具', 'Pro tools'), L('已有 / 新增 / 规划中，按本机能力显示', 'Existing/new/planned per device')], ['#/library', L('角色与资产', 'Cast & assets'), L('角色卡、风格、音色', 'Cards, styles, voices')], ['#/integrations', L('Agent 与集成', 'Agents'), L('Harness、外部 MCP、CLI', 'Harness, MCP, CLI')]];
+    const pages = [['#/home', L('首页', 'Home'), L('12 月重做：项目胶片条、四个席位、第一次打开、深浅主题', 'Redone in December: film strips, four seats, first run, dark and light')], ['#/projects', L('全部项目', 'All projects'), L('筛选、搜索镜头文字、紧凑列表、按系列分组（规划中）', 'Filters, shot-text search, compact list, group by series (planned)')], ['#/models/setup/1', L('部署向导（5 步）', 'Setup wizard (5 steps)'), L('检测硬件 → 选模型 → 下载 → 启动检测 → 试生成', 'Detect → choose → download → probe → try')], ['#/models', L('本地模型中心', 'Local models'), L('服务表、能力分区、故障与恢复', 'Services, partitions, recovery')], ['#/recipes/explainer', L('配方详情', 'Recipe detail'), L('科普短片的本地版阶段与检查点', 'Local explainer stages and gates')], ['#/canvas', L('画布 + 助手', 'Canvas + assistant'), L('分镜表、角色卡、风格锁定、手法条、阶段推进', 'Storyboard, cast, style lock, craft bar, stages')], ['#/timeline', L('全屏时间线', 'Timeline'), L('剧本字幕、导出预设、三轨交付', 'Script subtitles, presets, stems')], ['#/prompts', L('提示词框架', 'Frameworks'), L('L1 / L2 / L3，带槽位与示例', 'L1/L2/L3 with slots and samples')], ['#/tools', L('专业工具', 'Pro tools'), L('已有 / 新增 / 规划中，按本机能力显示', 'Existing/new/planned per device')], ['#/library', L('角色与资产', 'Cast & assets'), L('角色卡、风格、音色', 'Cards, styles, voices')], ['#/integrations', L('Agent 与集成', 'Agents'), L('Harness、外部 MCP、CLI', 'Harness, MCP, CLI')]];
     const decisions = [
+      [L('首页', 'Home'), L('打开应用时默认进首页，还是回到上次的项目？原型默认首页，可以在设置里改。', 'Should the app open on Home or the last project? The prototype defaults to Home, with a setting.')],
       ['C1a', L('FastH3 / H3 在 32 GB 单卡 + 64 GB 内存上能否跑通，需不需要量化或 offload。决定第一档最低配置能否成立。', 'Can FastH3/H3 run on a 32 GB card? Decides the tier-1 minimum.')],
       ['C1b', L('视频默认用 FastH3 Omni（Ref2VA）还是原版 H3。两者能力不完全重叠。', 'Default video: FastH3 Omni (Ref2VA) or original H3?')],
       ['C1c', L('本地图片模型选哪个。原型暂用 MOSS-Image-SFT（#706 候选）。', 'Which local image model? Prototype uses MOSS-Image-SFT.')],
@@ -268,6 +269,19 @@ $ opendirector video blockout …
         <div class="card"><h3>${L('北极星指标', 'North-star metric')}</h3><div class="muted">${L('从干净机器到导出第一支带画面和配音的片子：总时长、手动操作次数、外部测试者成功率。', 'Clean machine to first exported clip with picture and VO: time, manual steps, tester success rate.')}</div></div>
         <div class="card"><h3>${L('怎么看这个原型', 'How to read it')}</h3><div class="muted">${L('大部分按钮、下拉和节点都能点，点完显示交互后的画面。「可点区域」用虚线框标出能点的地方，「重置演示」恢复初始状态。「评审标注」的圆点：紫 = 新增，灰 = 保留现有，蓝 = 体验调整，黄 = 待实测，红 = 待决策，青 = 交互建议。', 'Most buttons, dropdowns and nodes are clickable. “Clickable” outlines them; “Reset demo” restores state. Pins: purple new, grey existing, blue UX change, yellow needs test, red decision, teal idea.')}</div></div>
       </div>
+      <h2>${L('首页为什么重做', 'Why Home was redone')}</h2>
+      <div class="grid g3">
+        <div class="card"><h3>${L('和产品长得一样', 'Matches the product')}</h3><div class="muted">${L('侧栏、顶栏、输入框、配色都取自现在的桌面端和网页端。只有首页和“全部项目”换了新样式，其他页面还是旧版。', 'Sidebar, top bar, composer and colours come from today’s desktop and web apps. Only Home and All projects use the new style so far.')}</div></div>
+        <div class="card"><h3>${L('看得见本地', 'Local is visible')}</h3><div class="muted">${L('每个席位写明在本机还是云端，发送前写明内容发给谁。不承诺完全离线。', 'Each seat says whether it runs here or online, and where content goes is stated before sending. We don’t promise fully offline.')}</div></div>
+        <div class="card"><h3>${L('项目按镜头显示', 'Projects shown by shot')}</h3><div class="muted">${L('一眼看出拍到哪了、哪镜失败、谁在等你。这是以后做系列和项目管理的基础。', 'See how far each film is, what failed and what is waiting. This is the base for series and project management.')}</div></div>
+      </div>
+      <h3 style="margin-top:22px">${L('分期建议', 'Suggested phases')}</h3>
+      <table class="tbl"><thead><tr><th>${L('阶段', 'Phase')}</th><th>${L('做什么', 'What')}</th><th>${L('依赖', 'Depends on')}</th></tr></thead><tbody>
+        ${[
+          [L('第一期', 'Phase 1'), L('首页路由、输入框、四个席位、项目名称列表、第一次打开、“打开时显示首页或上次的项目”', 'Home route, composer, four seats, project names, first run, “open Home or the last project”'), L('主要是前端。需要把“打开就进项目”改成按设置决定', 'Mostly front end. Opening a project on launch must become a setting')],
+          [L('第二期', 'Phase 2'), L('胶片条、修改时间、失败和提问汇总', 'Film strips, edit times, failures and questions in one place'), L('项目列表接口要加镜头摘要；要有跨项目的状态接口；首页回答提问涉及编辑权，需先定方案', 'Shot summaries in the project list; a cross-project status endpoint; a decision on edit sessions for answering')],
+          [L('第三期', 'Phase 3'), L('系列分组、归档、标签', 'Series, archive, tags'), L('需要新的存储', 'New storage')],
+        ].map((x) => `<tr>${x.map((c, i) => `<td class="${i ? 'muted' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
       <h2>${L('页面地图', 'Page map')}</h2>
       <table class="tbl"><thead><tr><th>${L('页面', 'Page')}</th><th>${L('看什么', 'What to look at')}</th></tr></thead><tbody>${pages.map(([h, a, b]) => `<tr><td><a href="${h}">${a}</a></td><td class="muted">${b}</td></tr>`).join('')}</tbody></table>
       <h2>${L('需要维护者决定', 'Decisions needed')}</h2>
@@ -275,19 +289,19 @@ $ opendirector video blockout …
       <h2>${L('参考了同类产品的哪些交互', 'What we borrowed from comparable products')}<small>${L('匿名，只取交互思路，不照搬样式', 'Anonymous; ideas only, no visual copying')}</small></h2>
       <table class="tbl"><thead><tr><th>${L('同类产品的做法', 'Their pattern')}</th><th>${L('我们怎么用', 'How we use it')}</th><th>${L('刻意不同', 'Deliberately different')}</th></tr></thead><tbody>
         ${[
-          [L('首页一屏列出生成图片 / 视频 / 音频 / 音乐等入口', 'Home grid of image/video/audio/music entries'), L('首页入口卡 + 每张卡显示本机能不能跑', 'Entry cards with per-device availability'), L('第一张大卡是本地模型状态，而不是推广位', 'First tile is local model status, not promotion')],
+          [L('首页中央一个输入框，下面是作品流或模板', 'One composer on Home, with a feed or templates below'), L('保留输入框，下面标明助手和模型在本机还是云端', 'Keep the composer and show whether the assistant and models run here or online'), L('下面是我自己没拍完的片子，按镜头显示进度；没有推广位和作品流', 'Below it are my own unfinished films, shot by shot; no promotions or feed')],
           [L('生成面板上方有「配色 / 风格 / 运镜」快捷项', 'Colour / style / camera chips above the composer'), L('手法条：运镜、景别、光线、色彩、角色、声音', 'Craft bar: camera, framing, light, colour, cast, sound'), L('每项背后是有版本、验证过的提示词框架', 'Each item is a versioned, verified framework')],
           [L('工具总览按类别排列，点开是上传入口', 'Tool overview by category'), L('专业工具页，标注已有 / 新增 / 规划中', 'Pro tools tagged existing / new / planned'), L('每个工具也能被助手和 CLI 调用', 'Every tool is assistant- and CLI-callable')],
           [L('角色造型室：我的角色库 + 从模板创建', 'Character studio with library and templates'), L('角色卡：多视角、不可变特征、绑定音色', 'Character card: views, fixed traits, bound voice'), L('角色卡是项目对象，锁定后影响所有引用它的镜头', 'A project object that propagates to shots')],
           [L('音色库：全部 / 我的 / 收藏 + 筛选', 'Voice library with filters'), L('沿用现有音色库', 'Existing library kept'), L('本地音色需要授权录音', 'Local voices need consented recordings')],
           [L('工作室：一个输入框 + 场景标签 + 模板', 'Studios: one prompt + scene tags + templates'), L('配方：阶段、检查点、模型都写明', 'Recipes with stages, gates, models'), L('配方就是 agent skill，用户和助手走同一流程', 'Recipes are agent skills; same flow for both')],
-          [L('积分、会员、促销横幅', 'Credits, membership, promo banners'), '—', L('不做：本地开源，生成不计费', 'Not doing: local, open source, free')],
+          [L('积分、会员、促销横幅', 'Credits, membership, promo banners'), '—', L('不做。使用云端 API 时，费用由服务商收取', 'Not doing. Online APIs are billed by their providers')],
         ].map(([a, b, c]) => `<tr><td class="muted">${a}</td><td>${b}</td><td class="muted">${c}</td></tr>`).join('')}
       </tbody></table>
       <h2 style="position:relative">${L('交互建议清单（明早讨论）', 'Interaction ideas (for discussion)')}<small>${L('青色圆点 = 交互建议；「可点体验」的可以直接在原型里试', 'Teal pins = ideas; “Try it” ones are clickable in the prototype')}</small></h2>
       <table class="tbl"><thead><tr><th style="width:34px">#</th><th>${L('建议', 'Idea')}</th><th>${L('为什么', 'Why')}</th><th>${L('在哪看', 'Where')}</th></tr></thead><tbody>
         ${[
-          [L('不可用的模式直接置灰，写明原因并给出处理入口', 'Grey out unavailable modes with a reason and a fix link'), L('同类产品只列模式；本地服务受分区和 ControlNet 限制，提交后才失败最浪费时间', 'Local partitions limit modes; failing after submit wastes the most time'), '#/home', L('首页「素材参考 ▾」', 'Home “Reference ▾”')],
+          [L('agent 的提问和失败的镜头，直接在首页处理', 'Handle agent questions and failed shots on Home'), L('本地生成慢，用户会离开；回来第一件事是看结果和做决定', 'Local generation is slow, so people leave; they come back to check and decide'), '#/home', L('《守灯人》的「选图」、《猫的下午》的「处理」', '“Choose” on The Keeper, “Fix” on Cat Afternoon')],
           [L('部署时就显示分区能解锁哪些模式', 'Show what each partition unlocks during setup'), L('用户在选择时就知道以后哪些功能会置灰', 'Users learn the trade-off when choosing'), '#/models/setup/2', L('向导第 2 步', 'Setup step 2')],
           [L('一次生成一镜的本地队列，「暂停」只停后续排队', 'Local queue, one shot at a time; pause stops only queued work'), L('本地显存有限；已提交的任务不应因暂停而丢失', 'VRAM is limited; submitted jobs must not be lost'), '#/canvas', L('分镜表「暂停队列」', 'Storyboard “Pause queue”')],
           [L('重新生成 = 新候选，显式「采用」后才进时间线', 'Regenerate = new candidate; adopt explicitly before it reaches the timeline'), L('对应 AGENTS.md 原则 3：生成成功不等于有权覆盖当前内容', 'AGENTS.md principle 3: success does not grant overwrite'), '#/canvas', L('选中镜头 → 重新生成 / 版本', 'Select a shot → Regenerate / versions')],
@@ -297,7 +311,7 @@ $ opendirector video blockout …
           [L('参考图默认固定版本', 'Pin reference versions by default'), L('上游镜头改了也不会悄悄改变下游输入', 'Upstream edits never silently change downstream inputs'), '#/canvas', L('决定卡选完后的工具调用', 'Tool call after the decision')],
           [L('你和助手的改动在同一条记录流里', 'One change log for you and the assistant'), L('协作时知道谁改了什么；助手继续前也读这里', 'Know who changed what; the assistant reads it too'), '#/canvas', L('画布右上角时钟', 'Clock icon, canvas top right')],
           [L('字幕在时间线上直接改，可选同步回剧本', 'Edit subtitles on the timeline, optionally sync to the script'), L('改一处而不是三处', 'Edit once, not three times'), '#/timeline', L('点字幕轨任意一条', 'Click any subtitle')],
-          [L('类型切换只换参数行，不跳页', 'Switch type in place'), L('少一次页面跳转，输入的文字不丢', 'One less page jump; typed text survives'), '#/home', L('首页「视频生成 ▾」', 'Home “Video ▾”')],
+          [L('发送后可以留在首页，接着派下一部', 'Stay on Home after sending and hand off the next film'), L('多部片子同时推进，不用在画布之间来回切', 'Move several films forward without switching canvases'), '#/home', L('输入框右侧「发送后…」', 'The “Then…” menu in the composer')],
           [L('空白画布 + 工具栏点一下就放真实节点，下方换成该类型的生成面板', 'Blank canvas: each toolbar button places a real node and swaps in its panel'), L('「点了只有提示」看不到效果；节点、生成面板和结果都在画布上才能评估', 'A toast shows nothing; nodes, panels and results must be on the canvas'), '#/canvas/blank', L('空白画布', 'Blank canvas')],
           [L('节点右侧「+」接下游：接续、转视频、拆分镜、加入时间线', '“+” on a node adds downstream: continue, to video, split, add to timeline'), L('最常见的下一步一键完成，连线自动画好', 'The usual next step in one click, wired automatically'), '#/canvas/blank', L('选中任一节点', 'Select any node')],
           [L('助手在空白画布上逐个放节点，搭完停在确认点', 'The assistant places nodes one by one and stops at a checkpoint'), L('看得见助手做了什么；它放的节点和你放的一样能改', 'You see each step; its nodes are ordinary editable nodes'), '#/canvas/blank', L('「让助手搭一支 30 秒科普短片」', '“Let the assistant build…”')],

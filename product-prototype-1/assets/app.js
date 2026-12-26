@@ -9,8 +9,8 @@
   window.ODStore = localStorage;
   const S = (window.ODState = {
     lang: localStorage.getItem('odp.lang') || 'zh',
-    notes: localStorage.getItem('odp.notes') !== '0',
-    hot: localStorage.getItem('odp.hot') !== '0',
+    notes: localStorage.getItem('odp2.notes') === '1',
+    hot: localStorage.getItem('odp2.hot') === '1',
     hw: localStorage.getItem('odp.hw') || 'win-nv',
     assistant: true,
     sideCollapsed: false,
@@ -101,6 +101,7 @@
   ];
 
   function tabbar(page) {
+    if (page === 'home' || page === 'projects') return OD.strip();
     const tabs = [
       { id: 'home', icon: 'home', label: L('首页', 'Home') },
       { id: 'canvas', icon: 'canvas', label: L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue') },
@@ -119,6 +120,7 @@
   }
 
   function side(page) {
+    if (OD.side) return OD.side(page);
     const hw = HW[S.hw];
     return `<div class="brand"><img src="assets/img/logo.png" alt="">OpenDirector</div>
       ${NAV.map((n) => (n.sec ? `<div class="nav-sec">${n.sec()}</div>` : `<a class="nav ${page === n.id ? 'active' : ''}" href="#/${n.id}">${I[n.icon]}<span>${n.label()}</span>${n.badge ? n.badge() : ''}</a>`)).join('')}
@@ -151,6 +153,7 @@
     lastHash = location.hash;
     notes.length = 0;
     pinCount = 0;
+    if (OD.shellState) OD.shellState();
     document.documentElement.lang = S.lang === 'en' ? 'en' : 'zh-CN';
     const out = fn(rest);
     const navId = name === 'timeline' ? 'canvas' : name;
@@ -170,14 +173,14 @@
       S.lang = b.dataset.lang; localStorage.setItem('odp.lang', S.lang); render();
     }));
     const th = document.getElementById('toggleHot');
-    th && th.addEventListener('click', () => { S.hot = !S.hot; localStorage.setItem('odp.hot', S.hot ? '1' : '0'); document.body.classList.toggle('hot-on', S.hot); });
+    th && th.addEventListener('click', () => { S.hot = !S.hot; th.setAttribute('aria-pressed', S.hot); localStorage.setItem('odp2.hot', S.hot ? '1' : '0'); document.body.classList.toggle('hot-on', S.hot); });
     const tn = document.getElementById('toggleNotes');
     tn && tn.addEventListener('click', () => {
-      S.notes = !S.notes; localStorage.setItem('odp.notes', S.notes ? '1' : '0');
+      S.notes = !S.notes; tn.setAttribute('aria-pressed', S.notes); localStorage.setItem('odp2.notes', S.notes ? '1' : '0');
       document.body.classList.toggle('notes-on', S.notes);
     });
     const cn = document.getElementById('closeNotes');
-    cn && cn.addEventListener('click', () => { S.notes = false; localStorage.setItem('odp.notes', '0'); document.body.classList.remove('notes-on'); });
+    cn && cn.addEventListener('click', () => { S.notes = false; localStorage.setItem('odp2.notes', '0'); document.body.classList.remove('notes-on'); });
     document.querySelectorAll('.pin').forEach((p) => p.addEventListener('click', (e) => {
       e.stopPropagation();
       const el = document.getElementById(`note-${p.dataset.n}`);
