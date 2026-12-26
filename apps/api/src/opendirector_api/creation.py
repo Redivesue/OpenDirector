@@ -230,6 +230,8 @@ def creation_routes(projects: CreationProjects, generation=None, prompt_optimiza
                     on_resolved=resolved.append, copy_snapshot=False,
                     recover_detached=not idle_claim, on_release=hub.publish_edit_session if idle_claim else None,
                     client_partition=x_opendirector_client_partition, page_id=x_opendirector_page)
+                if idle_claim and state['mode'] == 'edit':
+                    hub.publish_edit_session(project_id)
                 editing['editing'] = state
             else:
                 snapshot = (

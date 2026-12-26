@@ -23,7 +23,7 @@ Change the interface language in **Settings → General → Language**. In **Cha
 
 Open the project menu and select **Open in new tab** next to the project. The preview uses the same workspace and disables editing controls. You can pan the canvas, inspect media, and play a saved timeline while the editing window stays open. Saved changes appear automatically.
 
-In the local web app, keep the preview in the foreground. When the editing window closes or switches projects and the server confirms the project is free, the preview can start editing automatically. If two windows request access together, only one can edit.
+In the local web app, keep the preview in the foreground. When the editing window closes or switches projects and the server confirms the project is free, the preview waits two seconds before requesting editing access automatically. This gives a reloading editor time to return. If the reload takes longer, the preview may get access first. Only one window can edit.
 
 If the other window is still open or disconnected without releasing the project, save any pending changes there before selecting **Edit in this window** to take over. Losing the connection alone does not release the project.
 

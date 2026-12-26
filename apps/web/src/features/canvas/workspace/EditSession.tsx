@@ -8,6 +8,8 @@ import { activeBackendProjectId, serializeSessionChange } from "../../../backend
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 import "./edit-session.css";
 
+const OWNER_RELOAD_GRACE_MS = 2000;
+
 export function useEditSession(rt: WorkspaceRuntime) {
   const { doc, ready, switching } = rt;
   const [working, setWorking] = useState(false);
@@ -21,13 +23,19 @@ export function useEditSession(rt: WorkspaceRuntime) {
     let pushVersion = 0;
     let hidden = false;
     let waiting = getEditingState(doc.id)?.mode === "preview";
+    let claimTimer: number | undefined;
+    const cancelClaim = () => {
+      window.clearTimeout(claimTimer);
+      claimTimer = undefined;
+    };
     const active = () => !stopped && !hidden && activeBackendProjectId() === doc.id;
     const canClaim = () => active() && document.visibilityState === "visible" && document.hasFocus()
       && getEditingState(doc.id)?.available;
     const claim = () => {
+      claimTimer = undefined;
       if (!waiting || !canClaim()) return;
       void run(() => serializeSessionChange(async () => {
-        if (!canClaim()) return;
+        if (!waiting || !canClaim()) return;
         waiting = false;
         try {
           const response = await claimIdleProject(doc.id);
@@ -37,10 +45,15 @@ export function useEditSession(rt: WorkspaceRuntime) {
         }
       }));
     };
+    const scheduleClaim = () => {
+      if (waiting && canClaim() && claimTimer === undefined)
+        claimTimer = window.setTimeout(claim, OWNER_RELOAD_GRACE_MS);
+    };
     const apply = (state: EditingState) => {
       installEditingState(doc.id, state);
       if (state.mode === "edit") waiting = false;
-      if (state.available) claim();
+      if (state.available) scheduleClaim();
+      else cancelClaim();
     };
     const unlisten = creationClient(doc.id).listenEditSession((state) => {
       pushVersion++;
@@ -48,9 +61,12 @@ export function useEditSession(rt: WorkspaceRuntime) {
     });
     const onFocus = () => {
       waiting = getEditingState(doc.id)?.mode === "preview";
-      claim();
+      scheduleClaim();
     };
-    const onPageHide = () => { hidden = true; };
+    const onPageHide = () => {
+      hidden = true;
+      cancelClaim();
+    };
     const onPageShow = (event: PageTransitionEvent) => {
       hidden = false;
       if (!event.persisted || !active() || pending.current) return;
@@ -71,6 +87,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
     window.addEventListener("pageshow", onPageShow);
     return () => {
       stopped = true;
+      cancelClaim();
       controller.abort();
       unlisten();
       window.removeEventListener("focus", onFocus);

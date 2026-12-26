@@ -811,14 +811,14 @@ def test_idle_claim_is_atomic_and_never_displaces_an_editor(api):
 def test_switch_releases_previous_project_and_late_idle_claim_cannot_move_session(api, monkeypatch):
     client, _ = api
     first, previous, _ = create(client)
-    second, _, _ = create(client, name='Next project')
+    second, current, _ = create(client, name='Next project')
     headers = {'X-OpenDirector-Idle-Claim': '1', 'X-OpenDirector-Allow-Preview': 'true',
                'X-OpenDirector-Client-Partition': 'profile', 'X-OpenDirector-Page': 'a'}
     events = []
     monkeypatch.setattr(client.app.state.event_hub, 'publish_edit_session', events.append)
     for path in (first, second):
         assert client.post(path + '/open-canvas', headers=headers).json()['editing'] == {'mode': 'edit'}
-    assert previous['projectId'] in events
+    assert [str(event) for event in events] == [previous['projectId'], previous['projectId'], current['projectId']]
     assert client.get(first + '/edit-session', headers=headers).json()['available']
     assert client.post(first + '/edit-session/claim-if-free', headers=headers).json() == {'mode': 'preview'}
     assert client.get(second + '/edit-session', headers=headers).json() == {'mode': 'edit'}
