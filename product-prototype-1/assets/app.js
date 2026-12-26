@@ -65,8 +65,8 @@
     },
     modal(title, body, foot = '') {
       const layer = document.getElementById('layer');
-      layer.innerHTML = `<div class="modal-mask" data-close><div class="modal">
-        <div class="mh"><h3 style="margin:0">${title}</h3><span style="flex:1"></span>${foot}<button class="icon-btn" data-close>${I.x}</button></div>
+      layer.innerHTML = `<div class="modal-mask" data-close><div class="modal" role="dialog" aria-modal="true" aria-label="${String(title).replace(/<[^>]*>|"/g, '')}">
+        <div class="mh"><h3 style="margin:0">${title}</h3><span style="flex:1"></span>${foot}<button class="icon-btn" data-close aria-label="${L('关闭', 'Close')}">${I.x}</button></div>
         <div class="mb">${body}</div></div></div>`;
       layer.querySelectorAll('[data-close]').forEach((n) => n.addEventListener('click', (e) => { if (e.target === n || n.tagName === 'BUTTON') OD.closeModal(); }));
       return layer.querySelector('.modal');
@@ -75,7 +75,13 @@
     render,
     start() {
       window.addEventListener('hashchange', render);
-      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') OD.closeModal(); });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') OD.closeModal();
+        const m = e.key === 'Tab' && document.querySelector('#layer .modal'); if (!m) return;
+        const l = [...m.querySelectorAll('button, input, textarea, select, a[href]')].filter((n) => !n.disabled && n.offsetParent);
+        const i = l.indexOf(document.activeElement); const go = i < 0 ? 0 : e.shiftKey && i === 0 ? l.length - 1 : !e.shiftKey && i === l.length - 1 ? 0 : -1;
+        if (go >= 0 && l[go]) { e.preventDefault(); l[go].focus(); }
+      });
       document.body.classList.toggle('notes-on', S.notes);
       document.body.classList.toggle('hot-on', S.hot);
       if (!location.hash) location.hash = '#/home';
@@ -105,18 +111,13 @@
     const tabs = [
       { id: 'home', icon: 'home', label: L('首页', 'Home') },
       { id: 'canvas', icon: 'canvas', label: L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue') },
-      { id: 'canvas/blank', icon: 'plus', label: L('未命名画布', 'Untitled canvas') },
+      { id: 'canvas/blank', icon: 'plus', label: (S.ui.boards && S.ui.boards.blank && S.ui.boards.blank.name) ? L(S.ui.boards.blank.name.zh, S.ui.boards.blank.name.en).replace(/</g, '&lt;') : L('未命名画布', 'Untitled canvas') },
       { id: 'timeline', icon: 'timeline', label: L('时间线 · 全屏编辑', 'Timeline · full screen') },
     ];
     const cur = location.hash.replace(/^#\/?/, '') || 'home';
     const on = (id) => cur === id || (id !== 'canvas' && cur.split('/')[0] === id && !id.includes('/'));
     return `<div class="dots"><i></i><i></i><i></i></div>${tabs.map((t) => `<a class="tab ${on(t.id) ? 'active' : ''}" href="#/${t.id}">${I[t.icon]}${t.label}</a>`).join('')}
-      <span class="spacer"></span>
-      <span class="chip">${L('静态原型 · 数据均为示意', 'Static prototype · sample data')}</span>
-      <button class="review-toggle ghosty" data-act="reset" title="${L('把所有点击后的状态恢复到初始', 'Restore every clicked state')}">${I.refresh}${L('重置演示', 'Reset demo')}</button>
-      <button class="review-toggle hot-toggle" id="toggleHot" title="${L('用虚线框标出可以点击的地方', 'Outline clickable spots')}">${I.cursor}${L('可点区域', 'Clickable')}</button>
-      <button class="review-toggle" id="toggleNotes">${I.flag}${L('评审标注', 'Review notes')}</button>
-      <div class="seg" style="margin-left:8px"><button class="${S.lang === 'zh' ? 'on' : ''}" data-lang="zh">中文</button><button class="${S.lang === 'en' ? 'on' : ''}" data-lang="en">EN</button></div>`;
+      <span class="spacer"></span>`;
   }
 
   function side(page) {
@@ -139,7 +140,7 @@
 
   function notesPanel(title) {
     const tn = TYPE_NAMES();
-    return `<div class="nh">${I.flag}<b>${L('评审标注', 'Review notes')}</b><span class="dim">· ${title}</span><span style="flex:1"></span><button class="icon-btn" id="closeNotes">${I.x}</button></div>
+    return `<div class="nh">${I.flag}<b>${L('评审标注', 'Review notes')}</b><span class="dim">· ${title}</span><span style="flex:1"></span><button class="icon-btn" id="closeNotes" aria-label="${L('关闭', 'Close')}">${I.x}</button></div>
       <div class="nb">${notes.length ? notes.map((n) => `<div class="note" id="note-${n.n}"><span class="k" style="background:${TYPE_COLORS[n.type]}">${n.n}</span><div><b>${n.title}</b> <span class="badge" style="background:${TYPE_COLORS[n.type]}22;color:${TYPE_COLORS[n.type]}">${tn[n.type]}</span><div>${n.text}</div></div></div>`).join('') : `<div class="dim">${L('本页没有标注。', 'No notes on this page.')}</div>`}</div>
       <div class="legend">${Object.keys(tn).map((k) => `<span><i style="background:${TYPE_COLORS[k]}"></i>${tn[k]}</span>`).join('')}</div>`;
   }

@@ -33,7 +33,7 @@
     const r = anchor.getBoundingClientRect();
     const pw = el.offsetWidth; const ph = el.offsetHeight;
     const left = Math.min(Math.max(8, opts.right ? r.right - pw : r.left), innerWidth - pw - 8);
-    let top = opts.below || r.top - ph - 8 < 44 ? r.bottom + 6 : r.top - ph - 6;
+    let top = opts.below || r.top - ph - 8 < 44 ? r.bottom + (opts.gap || 6) : r.top - ph - 6;
     if (top + ph > innerHeight - 8) top = Math.max(44, innerHeight - ph - 8);
     el.style.left = `${left}px`; el.style.top = `${top}px`;
     pop = el; popAnchor = anchor; anchor.classList.add('open');

@@ -114,6 +114,40 @@
     return n;
   }
   G.add = addNode;
+  const pic = (n) => (n.img ? `<img src="assets/img/home/${n.img}.webp" alt="" style="width:100%;height:100%;object-fit:cover;display:block${n.sk ? ';filter:brightness(.7)' : ''}">` : scene(n.sc, { caption: false }));
+  /* 从首页打开项目：把镜头放到画布上；刚发送的想法先变成剧本节点 */
+  OD.openFilm = (name, shots, f = {}) => {
+    OD.stopLoop('gbuild'); OD.stopLoop('gq-blank');
+    const p = 'blank'; const sig = shots.map((s) => `${s.img}${s.st}`).join();
+    if (f.board && f.sig === sig) { S.ui.boards.blank = f.board; f.board.name = name; f.board.fitNext = true; if (f.board.nodes.some((n) => n.st === 'gen' || n.st === 'queue')) runQ(p); return; }
+    S.ui.boards.blank = freshBoard(); const b = B('blank'); b.name = name; b.fitNext = true; b.mine = !!(shots.length || f.idea || f.doc); f.board = b; f.sig = sig;
+    const tw = (v) => (typeof v === 'string' ? T(v, v) : v);
+    const put = (type, x, y, title, o) => addNode(p, type, { pos: [x, y], exact: true, title, noSel: true, st: 'done', vers: 1, adopted: 1, ...o });
+    if (f.idea) {
+      S.assistant = true; const more = f.extra || T('', '');
+      say(p, 'user', T(f.idea + more.zh, f.idea + more.en));
+      const src = put('text', 80, 80, T('想法', 'Idea'), { text: T(f.idea + more.zh, f.idea + more.en) });
+      const draft = () => {
+        b.drafted = true;
+        const nd = put('text', 420, 80, T('剧本草稿', 'Script draft'), { text: T(`${f.idea}\n\n开场：交代地点和人物\n转折：平静被打破\n高潮：人物做出选择\n结尾：停在一个画面上`, `${f.idea}\n\nOpening: the place and the person\nTurn: the calm breaks\nPeak: a choice is made\nEnding: hold on one image`) });
+        b.wires.push([src.id, nd.id]);
+        say(p, 'bot', T('剧本草稿放在画布上了（原型示意）。可以直接改字；没问题的话，我就拆成镜头。', 'The script draft is on the canvas (sample text). Edit it directly, or tell me to split it into shots.'));
+        if (f.onDraft) f.onDraft();
+      };
+      if (f.script) draft(); else {
+        say(p, 'bot', T('收到。我先把它写成剧本，写好放在画布上给你看。', 'Got it. I’ll write a script first and put it on the canvas for you.'));
+        setTimeout(() => { if (b.drafted || f.board !== b) return; const keep = S.ui.boards.blank; S.ui.boards.blank = b; draft(); S.ui.boards.blank = keep; b.fitNext = true; if (keep === b && OD.route() === 'canvas') OD.refresh(true); }, 3200);
+      }
+    } else if (f.doc) put('text', 80, 80, T('剧本', 'Script'), { text: f.doc });
+    else if (f.say && f.say.kind === 'ask') { S.assistant = true; say(p, 'bot', tw(f.say.text)); }
+    const bad = shots.findIndex((s) => s.st === 'ko');
+    if (bad >= 0) { S.assistant = true; say(p, 'bot', T(`第 ${bad + 1} 镜没有生成出来：${tw(f.why).zh}提示词和参考图都还在，可以直接在这一镜上再试一次。`, `Shot ${bad + 1} did not generate. ${tw(f.why).en} The prompt and references are still there, so you can try again on the shot itself.`)); }
+    const cols = shots.length > 12 ? 8 : 3;
+    shots.forEach((s, i) => {
+      const has = s.img && s.st !== 'ko'; const pic1 = s.kind === 'image';
+      addNode(p, pic1 || (has && s.st !== 'done') ? 'image' : 'video', { pos: [60 + (i % cols) * 330, 60 + Math.floor(i / cols) * 250], exact: true, title: pic1 ? T(`图片 ${i + 1}`, `Image ${i + 1}`) : T(`镜头 ${i + 1}`, `Shot ${i + 1}`), prompt: s.t || '', dur: s.d || 5, noSel: true, ...(has ? { img: s.img, sk: s.st !== 'done', st: 'done', vers: 1, adopted: 1, cnt: 1, pick: 0 } : s.st === 'ko' ? { img: s.img, ko: true, shot: s } : {}) });
+    });
+  };
   Object.assign(G, { ups, byId, B, proj, title, titleT, say, esc });
 
   /* ---------- 生成队列：本机显存一次只跑一个任务 ---------- */
@@ -168,14 +202,15 @@
       case 'image': {
         let inner;
         if (n.vers && n.cnt > 1) inner = `<div class="ggrid">${Array.from({ length: n.cnt }, (_, k) => `<div class="gpick ${n.pick === k ? 'on' : ''}" data-act="gpick" data-id="${n.id}" data-v="${k}"><div style="position:absolute;inset:0;${hue(k + n.vers)}">${n.art && OD.art ? OD.art.card(n.art, k) : scene((n.sc + k) % 6, { caption: false })}</div>${n.pick === k ? `<span class="badge accent">${L('采用', 'In use')}</span>` : ''}</div>`).join('')}</div>`;
-        else if (n.vers) inner = `<div style="position:absolute;inset:0;${n.art ? '' : hue(n.vers)}">${n.art && OD.art ? OD.art.card(n.art, n.pick || 0) : scene(n.sc, { caption: false })}</div>`;
+        else if (n.vers) inner = `<div style="position:absolute;inset:0;${n.art ? '' : hue(n.vers)}">${n.art && OD.art ? OD.art.card(n.art, n.pick || 0) : pic(n)}</div>`;
         else inner = ph('image', L('在下方写画面描述，点发送生成', 'Describe the picture below and send'));
         const cap = n.vers && n.cnt > 1 && n.pick == null && n.st === 'done' ? `<div class="cand-bar"><span>${L('4 张候选 · 点一张采用', 'Pick one to adopt')}</span></div>` : '';
         return `<div class="nbody" style="position:relative;aspect-ratio:16/9">${inner}${cap}${ov(n)}</div>`;
       }
       case 'video': {
+        if (n.ko && !n.vers) return `<div class="nbody" style="position:relative;aspect-ratio:16/9"><div class="gph" style="color:#f0a3a3">${I.video}<span>${L('没有生成出来', 'Did not generate')}</span>${n.st === 'gen' || n.st === 'queue' ? '' : `<button class="btn sm" data-act="gretry" data-id="${n.id}" style="margin-top:8px">${L('再试一次', 'Try again')}</button>`}</div>${ov(n)}</div>`;
         let inner = ph('video', n.mode === 'cont' ? L('接续：画面和声音从上一段结尾接着生成', 'Continue: picks up from the previous clip') : L('连一张参考图或写提示词，点发送生成', 'Connect a reference or write a prompt, then send'));
-        if (n.adopted) inner = `<div style="position:absolute;inset:0;${hue(n.adopted)}">${n.motionSrc && OD.motionThumb ? OD.motionThumb(p, n.motionSrc) : scene(n.sc, { caption: false })}</div><span class="gplay">${I.play}</span><div class="ncap">${n.mode === 'cont' ? `<span class="lock">${L('接续', 'Continue')}</span>` : ''}<span class="lock" style="background:#2a2a2f;color:var(--text-2)">${n.dur || 5}s</span>${n.vers > 1 ? `<span class="lock" style="background:#2a2a2f;color:var(--text-2)">v${n.adopted}/${n.vers}</span>` : ''}</div>`;
+        if (n.adopted) inner = `<div style="position:absolute;inset:0;${hue(n.adopted)}">${n.motionSrc && OD.motionThumb ? OD.motionThumb(p, n.motionSrc) : pic(n)}</div><span class="gplay">${I.play}</span><div class="ncap">${n.mode === 'cont' ? `<span class="lock">${L('接续', 'Continue')}</span>` : ''}<span class="lock" style="background:#2a2a2f;color:var(--text-2)">${n.dur || 5}s</span>${n.vers > 1 ? `<span class="lock" style="background:#2a2a2f;color:var(--text-2)">v${n.adopted}/${n.vers}</span>` : ''}</div>`;
         const cand = n.st === 'cand' ? `<div class="cand-bar"><span>${L(`新候选 v${n.vers}`, `New v${n.vers}`)}</span><button data-act="gadopt" data-id="${n.id}">${L('采用', 'Adopt')}</button><button class="ghost" data-act="gkeep" data-id="${n.id}">${L(`保留 v${n.adopted}`, `Keep v${n.adopted}`)}</button></div>` : '';
         return `<div class="nbody" style="position:relative;aspect-ratio:16/9">${inner}${cand}${ov(n)}</div>`;
       }
@@ -550,6 +585,11 @@
     say(p, 'cmd', `opendirector ${cmd} --node ${n.id}${n.type === 'video' && n.vers ? ' --as-candidate' : ''}`);
     OD.closePop(true); OD.refresh(); runQ(p);
   };
+  OD.acts.gretry = (el) => {
+    const p = proj(); const n = node(el); if (!n || n.st === 'gen' || n.st === 'queue') return;
+    if (n.shot) { n.shot.to = n.shot.img; n.shot.img = null; n.shot.st = 'wait'; }
+    enqueue(p, n); OD.refresh(); runQ(p);
+  };
   OD.acts.gref = (el) => {
     const p = proj(); const b = B(p); const v = node(el);
     const gp = document.getElementById('gPrompt'); if (gp && gp.value !== tx(v.prompt)) v.prompt = gp.value;
@@ -638,14 +678,14 @@
     const cur = proj();
     OD.pop(el, `<div class="pop-sec">${L('打开的画布', 'Open canvases')}</div>
       <div class="pop-item ${cur === 'demo' ? 'cur' : ''}" data-act="go" data-href="#/canvas"><span class="pi-thumb">${scene(2, { caption: false })}</span><div style="flex:1"><b>${L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue')}</b><div class="dim">${L('示例项目 · 助手已推进到第 5 阶段', 'Sample · assistant at stage 5')}</div></div></div>
-      <div class="pop-item ${cur === 'blank' ? 'cur' : ''}" data-act="go" data-href="#/canvas/blank"><span class="pi-ico">${I.canvas}</span><div style="flex:1"><b>${L('未命名画布', 'Untitled canvas')}</b><div class="dim">${L(`${G.count('blank')} 个节点`, `${G.count('blank')} nodes`)}</div></div></div>
-      <div class="pop-item" data-act="gnew-blank"><span class="pi-ico">${I.plus}</span><div style="flex:1"><b>${L('新建空白画布', 'New blank canvas')}</b><div class="dim">${L('清空「未命名画布」重新开始', 'Clears “Untitled canvas”')}</div></div></div>`, { w: 320, below: true });
+      <div class="pop-item ${cur === 'blank' ? 'cur' : ''}" data-act="go" data-href="#/canvas/blank"><span class="pi-ico">${I.canvas}</span><div style="flex:1"><b>${B('blank').name ? esc(tx(B('blank').name)) : L('未命名画布', 'Untitled canvas')}</b><div class="dim">${L(`${G.count('blank')} 个节点`, `${G.count('blank')} nodes`)}</div></div></div>
+      <div class="pop-item" data-act="gnew-blank"><span class="pi-ico">${I.plus}</span><div style="flex:1"><b>${L('新建空白画布', 'New blank canvas')}</b><div class="dim">${L('不影响现在的项目', 'Your current project stays as it is')}</div></div></div>`, { w: 320, below: true });
   };
-  OD.acts['gnew-blank'] = () => { OD.stopLoop('gq-blank'); OD.stopLoop('gbuild'); S.ui.boards.blank = freshBoard(); OD.closePop(true); if (location.hash === '#/canvas/blank') OD.render(); else location.hash = '#/canvas/blank'; };
+  OD.acts['gnew-blank'] = () => { OD.closePop(true); OD.newFilm(); if (location.hash === '#/canvas/blank') OD.render(); else location.hash = '#/canvas/blank'; };
 
   const bMsg = (m) => {
     const t = tx(m.text);
-    if (m.k === 'user') return `<div class="msg user">${t}</div>`;
+    if (m.k === 'user') return `<div class="msg user">${esc(t)}</div>`;
     if (m.k === 'tool') return `<div class="tool-call">${I.check}${t}</div>`;
     if (m.k === 'cmd') return `<div class="tool-call">${I.terminal}<code>${t}</code></div>`;
     if (m.k === 'plan' && OD.motionPlanMsg) return OD.motionPlanMsg('blank', m);
@@ -659,17 +699,17 @@
     const qs = [];
     if (OD.skillReady && OD.skillReady(b)) qs.push(['skill-distill', L('将刚刚的流程沉淀成一个供你审核的 skill？', 'Turn that run into a skill for you to review?')]);
     if (!b.nodes.length) qs.push(['agent-build', L('搭一支 30 秒科普短片：为什么会有彩虹', 'Build a 30 s explainer: why rainbows happen')]);
-    if (!b.mrun || b.mrun.st !== 'run') qs.push(['motion-auto', L('一句话出动效成片：OpenDirector 本地版发布，12 秒', 'One line to a motion cut: OpenDirector local launch, 12 s')]);
+    if (!b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', L('一句话出动效成片：OpenDirector 本地版发布，12 秒', 'One line to a motion cut: OpenDirector local launch, 12 s')]);
     const ch = b.nodes.find((n) => n.type === 'char' && n.vers);
-    if (!b.mrun || b.mrun.st !== 'run') qs.push(['motion-auto', ch ? L(`让「${titleT(ch).zh}」当主讲人，结合产品介绍做 20 秒讲解动画（配音 + 音效）`, `Have “${titleT(ch).en}” present a 20 s product explainer (voice-over + SFX)`) : OD.EXP_Q()]);
-    if (!ch && (!b.mrun || b.mrun.st !== 'run')) qs.push(['mx-seed', L('先放示例素材：主讲人角色卡 + 产品介绍 + logo', 'Place sample assets first: presenter, product notes, logo')]);
+    if (!b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', ch ? L(`让「${titleT(ch).zh}」当主讲人，结合产品介绍做 20 秒讲解动画（配音 + 音效）`, `Have “${titleT(ch).en}” present a 20 s product explainer (voice-over + SFX)`) : OD.EXP_Q()]);
+    if (!b.mine && !ch && (!b.mrun || b.mrun.st !== 'run')) qs.push(['mx-seed', L('先放示例素材：主讲人角色卡 + 产品介绍 + logo', 'Place sample assets first: presenter, product notes, logo')]);
     if (sel && sel.type === 'image' && sel.vers) qs.push(['bq-video', L('把选中的图片做成 5 秒视频', 'Turn the selected image into a 5 s video')]);
-    if (b.nodes.some((n) => n.type === 'video')) qs.push(['bq-tl', L('把所有视频按顺序放进时间线', 'Put every video on the timeline in order')]);
+    if (b.nodes.some((n) => n.type === 'video' && n.vers)) qs.push(['bq-tl', L('把所有视频按顺序放进时间线', 'Put every video on the timeline in order')]);
     if (qs.length < 3) qs.push(['bq-hint', L('你能帮我做什么？', 'What can you do here?')]);
     return `<aside class="assistant ${S.assistant ? '' : 'hidden'}" id="assistant">
       <div class="as-head"><span class="who">${I.spark}${L('AI 助手', 'Assistant')}</span><span class="badge">${OD.agentBadge()}</span><span style="flex:1"></span><button class="icon-btn" id="closeAs">${I.x}</button></div>
       <div class="as-body" style="position:relative">
-        <div class="msg bot">${L('这是一块空白画布。你可以从左侧工具栏放节点自己做，也可以告诉我目标，我会把节点一个个放到画布上，搭好后停下来等你确认。我放的节点和你放的一样，都可以直接改。', 'This is a blank canvas. Place nodes from the left toolbar, or tell me the goal and I will place nodes one by one, then stop for your OK. My nodes are ordinary nodes you can edit.')}</div>
+        ${b.name && b.nodes.length ? '' : `<div class="msg bot">${L('这是一块空白画布。你可以从左侧工具栏放节点自己做，也可以告诉我目标，我会把节点一个个放到画布上，搭好后停下来等你确认。我放的节点和你放的一样，都可以直接改。', 'This is a blank canvas. Place nodes from the left toolbar, or tell me the goal and I will place nodes one by one, then stop for your OK. My nodes are ordinary nodes you can edit.')}</div>`}
         ${b.msgs.map(bMsg).join('')}
         ${b.building ? `<div class="tool-call"><span class="dot run"></span>${L('正在搭建…', 'Building…')}</div>` : ''}
       </div>
@@ -722,7 +762,7 @@
       steps[i](); i += 1; B(p).fitNext = true;
       if (i >= steps.length) {
         b.building = false;
-        say(p, 'gate', T('结构搭好了：11 个节点，镜头都引用了角色卡，并按风格锁定生成。先生成旁白（实测时长会回写镜长），再按顺序生成 4 个镜头，本机一次跑一个。现在开始吗？', 'Structure ready: 11 nodes; every shot references the character and follows the style lock. I will make the narration first (its length re-times the shots), then the 4 shots one at a time. Start now?'), { btns: [['gstart', T('开始生成', 'Start generating')], ['gtweak', T('我先改改', 'Let me edit first')]] });
+        say(p, 'gate', T('结构搭好了：10 个节点，镜头都引用了角色卡，并按风格锁定生成。先生成旁白（实测时长会回写镜长），再按顺序生成 4 个镜头，本机一次跑一个。现在开始吗？', 'Structure ready: 10 nodes; every shot references the character and follows the style lock. I will make the narration first (its length re-times the shots), then the 4 shots one at a time. Start now?'), { btns: [['gstart', T('开始生成', 'Start generating')], ['gtweak', T('我先改改', 'Let me edit first')]] });
       }
       if (OD.route() === 'canvas' && proj() === p) OD.refresh(true);
       return i < steps.length;
@@ -763,7 +803,7 @@
     const b = B('blank');
     const html = `<div class="canvas-wrap">
       <div class="canvas" id="cv">
-        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} nodes`)}</span><span class="meta"><span class="dot ok"></span> ${L('已保存到本机', 'Saved locally')}</span>
+        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${b.name ? esc(tx(b.name)) : L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} nodes`)}</span><span class="meta"><span class="dot ok"></span> ${L('已保存到本机', 'Saved locally')}</span>
           <span class="spacer"></span>
           <a class="badge ok" href="#/models" style="height:24px;padding:0 9px">${I.chip}${L(`本地 ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 就绪`, `Local ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 ready`)}</a>
           <button class="btn sm" data-act="toast" data-msg="${L('已导出画布为 PNG', 'Canvas exported as PNG')}">${L('导出画布', 'Export canvas')}</button></div>
