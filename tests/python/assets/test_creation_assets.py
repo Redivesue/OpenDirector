@@ -673,6 +673,19 @@ def test_document_canvas_text_preserves_order_and_literal_cells(api):
         assert projects.snapshot(pid) == before
 
 
+def test_table_only_docx_keeps_adjacent_tables_without_a_phantom_paragraph(api):
+    client, base, _, _ = api
+    table = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+    data = docx_bytes(table.format('0007') + table.format('0008'))
+    _, _, aid = api_upload(client, base, data=data, name='shots.docx')
+    url = f'{base}/assets/{aid}/text'
+    assert client.get(url + '?canvas=true').json() == '| 0007 |\n|---|\n\n| 0008 |\n|---|'
+    assert client.get(url).json() == {
+        'text': '', 'skippedTables': 0,
+        'tables': [{'afterParagraph': 0, 'rows': [[value]]} for value in ('0007', '0008')],
+    }
+
+
 def test_document_canvas_rejects_skipped_tables(api):
     client, base, _, _ = api
     data = docx_bytes('<w:p><w:r><w:t>Scene</w:t></w:r></w:p><w:tbl><w:tbl/></w:tbl>')

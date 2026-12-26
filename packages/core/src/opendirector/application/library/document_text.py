@@ -3,6 +3,7 @@ import re
 
 from opendirector.domain.creation.contract_messages import contract_text
 from opendirector.domain.projects import ProjectError
+from opendirector.media.docx import DocxProjection
 
 
 MAX_TABLE_CELLS = 12_000
@@ -48,15 +49,19 @@ def _sheet(sheet):
     return title + '\n\n' + _table([['', *keys], *data])
 
 
-def document_text(data, paragraph_ends):
+def spreadsheet_text(data):
     if 'records' in data:
         return _table([record['fields'] for record in data['records']])
-    if 'sheets' in data:
-        return '\n\n'.join(_sheet(sheet) for sheet in data['sheets'] if not sheet.get('hidden'))
-    if data['skippedTables']:
+    return '\n\n'.join(_sheet(sheet) for sheet in data['sheets'] if not sheet.get('hidden'))
+
+
+def docx_text(document: DocxProjection):
+    if document.content['skippedTables']:
         _incomplete()
-    lines = [re.sub(r'^(\s*\d*)([-+=.)])', r'\1\\\2', _literal(line)) for line in data['text'].split('\n')]
-    for table in reversed(data.get('tables', [])):
-        index = paragraph_ends[table['afterParagraph']]
-        lines.insert(index, _table(table['rows']))
-    return '\n\n'.join(lines)
+    blocks = []
+    for paragraph in document.paragraphs:
+        lines = (re.sub(r'^(\s*\d*)([-+=.)])', r'\1\\\2', _literal(line)) for line in paragraph.split('\n'))
+        blocks.append('\n\n'.join(lines))
+    for table in reversed(document.content.get('tables', [])):
+        blocks.insert(table['afterParagraph'], _table(table['rows']))
+    return '\n\n'.join(blocks)
