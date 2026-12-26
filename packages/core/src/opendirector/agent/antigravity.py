@@ -242,7 +242,7 @@ def _ends_with(parts: list[dict], response: str) -> bool:
         if not response.endswith(text):
             return False
         response = response[:len(response) - len(text)]
-    return not response.strip() or '\n' in response[len(response.rstrip()):]
+    return '\n' in response[len(response.rstrip()):]
 
 
 def _new_line(rest: str) -> bool:
@@ -259,9 +259,9 @@ def _reply(response: str, state: dict) -> str:
             continue
         if not rest.strip():
             return streamed
-        if _new_line(rest) and not shown[starts[-1]:].strip():
-            return f'\n\n{rest.strip()}'
-        return streamed.rstrip() + rest.rstrip() if streamed else f'\n\n{response}'
+        if streamed:
+            return streamed.rstrip() + rest.rstrip()
+        return f'\n\n{rest.strip() if _new_line(rest) else response}'
     for at in reversed(starts):
         rest = _after([part for part in parts if part['at'] < at], response)
         if rest is not None and not rest.strip():

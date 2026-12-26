@@ -746,23 +746,31 @@ def test_the_first_event_of_the_newest_row_marks_where_the_reply_starts():
         assert text == text.lstrip()
 
 
-def test_a_reply_that_arrives_only_in_the_result_replaces_the_progress_note():
+def test_a_wake_without_new_text_keeps_the_streamed_opening():
     denied = {'denied_actions': [{'action': 'download_url', 'display_name': 'Download'}]}
     for before, narration in [([], ''), ([response_step(1, 'I will render it.\n'), render_step(2)], 'I will render it.\n')]:
-        for note in ('Rendering…', 'Rendering…\n'):
-            steps = [*before, response_step(3, note), wake_step(4)]
+        for opening, end, rest in [('Results:', '', '\n- A\n- B'), ('Results:', '\n', '- A\n- B'), ('Rendering…', '\n', 'Done.')]:
+            steps = [*before, response_step(3, opening + end), wake_step(4)]
             for extra in ({}, denied):
-                _, text, shown = play(steps, f'{narration}Rendering…\nDone.', **extra)
-                assert shown == 'Done.'
-                assert 'Rendering' not in text
-            _, _, shown = play(steps, f'{narration}Rendering…\n')
-            assert shown == 'Rendering…'
+                _, _, shown = play(steps, f'{narration}{opening}{end}{rest}\n', **extra)
+                assert shown == f'{opening}\n{rest.strip()}'
+            assert play(steps, f'{narration}{opening}\n')[2] == opening
+    steps = [render_step(1), response_step(2, PREVIEW), wake_step(3), response_step(4, 'Results:'), wake_step(5)]
+    assert play(steps, f'{PREVIEW}Results:\n- A')[2] == 'Results:\n- A'
+
+
+def test_new_text_after_a_wake_replaces_the_progress_note():
     steps = [render_step(1), response_step(2, PREVIEW), wake_step(3), response_step(4, '成片'), response_step(4, '已完成。')]
     assert play(steps, PREVIEW + FINAL)[2] == FINAL
-    steps = [response_step(1, 'Checking.\n'), render_step(2), response_step(3, PREVIEW), wake_step(4)]
-    assert play(steps, 'Checking.\nDone.')[2] == 'Done.'
     steps = [render_step(1), response_step(2, PREVIEW), wake_step(3), response_step(4, FINAL), wake_step(5)]
     assert play(steps, PREVIEW + FINAL)[2] == FINAL
+
+
+def test_a_reply_only_in_the_result_does_not_repeat_the_text_above_the_row():
+    for note in ('Checking.', 'Checking.\n'):
+        steps = [response_step(1, note), render_step(2)]
+        for waiting in ([], [wake_step(3)]):
+            assert play([*steps, *waiting], 'Checking.\nDone.')[2] == 'Done.'
 
 
 def test_whitespace_inside_a_step_can_be_corrected():
@@ -792,7 +800,7 @@ def test_a_wake_inside_a_step_does_not_cut_it():
     steps = [render_step(1), response_step(2, 'The clip'), wake_step(3), response_step(2, ' '), response_step(2, 'is ready.')]
     assert play(steps, 'The clip is ready.')[2] == 'The clip is ready.'
     steps = [render_step(1), response_step(2, 'Rendering…'), wake_step(3), response_step(2, '\n')]
-    assert play(steps, 'Rendering…\nDone.')[2] == 'Done.'
+    assert play(steps, 'Rendering…\nDone.')[2] == 'Rendering…\nDone.'
     assert play([*steps, response_step(4, 'Done.')], 'Rendering…\nDone.')[2] == 'Done.'
 
 
@@ -818,7 +826,7 @@ def test_a_step_that_continues_after_a_row_stays_split_there():
     assert play(steps, 'Something else.')[1:] == ('I will \n\nSomething else.', 'Something else.')
 
 
-def test_only_a_new_line_separates_a_note_from_a_reply_in_the_result():
+def test_a_result_that_completes_the_last_step_keeps_it_whole():
     for before in ([], [render_step(1)]):
         for note, response in [('Use 1', 'Use 1 0.'), ('The clip is', 'The clip is ready.'),
                                ('The clip is ready.', 'The clip is ready. It is 10 seconds long.')]:
@@ -832,7 +840,7 @@ def test_steps_match_whatever_whitespace_joins_them():
         notes = [response_step(1, f'Checking.{end}'), render_step(2), response_step(3, f'Rendering…{end}'), wake_step(4)]
         joined = f'Checking.{end}{join}Rendering…{end}{join}'
         for lead in ('', '\n'):
-            assert play(notes, f'{lead}{joined}Done.')[2] == 'Done.'
+            assert play(notes, f'{lead}{joined}Done.')[2].split() == ['Rendering…', 'Done.']
             events, _, shown = play([*notes, response_step(5, f'Part A.{end}'), response_step(6, f'Part B.{end}')],
                                     f'{lead}{joined}Part A.{end}{join}Part B.')
             assert shown.split() == ['Part', 'A.', 'Part', 'B.']
