@@ -282,6 +282,35 @@ test("Canvas Rebase — an unacknowledged replacement matches the server copy of
   assert.deepEqual(localOnly.merged.nodes[0]!.data.media, measured.media);
 });
 
+test("Canvas Rebase — an unacknowledged new upload matches the server copy of the same file", () => {
+  const upload = { src: "data:image/png;base64,bmV3", byteSize: 122, mimeType: "image/png", assetState: "ready",
+    mediaRole: "asset", media: { width: 64, height: 64 } };
+  const server = { ...upload, src: "opendirector-asset://proj-1/asset-1", backendAssetId: "asset-1",
+    media: { ...upload.media, durationSeconds: undefined }, generationProvenance: { source: "upload" } };
+  const rebase = (mine: Record<string, unknown>, extra = {}) => rebaseCanvasDocument(
+    makeDoc([]), makeDoc([makeNode("n1", extra, mine)]), makeDoc([makeNode("n1", { zIndex: 0 }, server)]));
+
+  for (const mine of [
+    upload,
+    { ...upload, src: "blob:http://localhost/new" },
+    { ...upload, src: "blob:http://localhost/library", backendAssetId: "asset-1" },
+  ]) {
+    const { conflicts, merged } = rebase(mine);
+    assert.deepEqual(conflicts, []);
+    assert.equal(merged.nodes[0]!.data.backendAssetId, "asset-1");
+  }
+  for (const mine of [
+    { ...upload, byteSize: 123 },
+    { ...upload, byteSize: undefined },
+    { ...upload, backendAssetId: "asset-2" },
+    { ...upload, src: "https://example.com/new.png" },
+    { ...upload, mediaRole: "generation" },
+    { ...upload, text: "edited" },
+    { ...upload, prompt: "edited" },
+  ]) assert.equal(rebase(mine).conflicts.length, 1);
+  assert.equal(rebase(upload, { position: { x: 10, y: 0 } }).conflicts.length, 1);
+});
+
 test("Canvas Rebase — separately valid moves cannot install a cyclic or orphaned group tree", async () => {
   // separately valid moves cannot install a cyclic or orphaned group tree
   {

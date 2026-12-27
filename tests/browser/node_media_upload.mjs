@@ -163,6 +163,33 @@ try {
   );
   assert.deepEqual(errors, []);
 
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let created;
+  await page.route(commands, async (route) => {
+    const response = await route.fetch();
+    const state = await (await fetch(`${base}/api/creation/projects/${project.id}`, { headers })).json();
+    created = state.canvasItems.find((entry) => entry.id !== nodeId && entry.binding?.role === "material");
+    if (created) await held;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  const newChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload local asset", exact: true }).click();
+  await (await newChooser).setFiles({ ...replacement, name: "new-upload.png" });
+  for (let attempt = 0; attempt < 120 && !created; attempt += 1) await page.waitForTimeout(100);
+  assert.ok(created, "uploading to the canvas must save a new node");
+  await page.reload({ waitUntil: "commit" });
+  release();
+  await page.waitForFunction(() => {
+    const workspace = document.querySelector(".cw-workspace");
+    return workspace?.getAttribute("aria-busy") === "false" && !workspace.inert;
+  });
+  await page.unroute(commands);
+  await page.locator(`.react-flow__node[data-id="${created.id}"] img`).waitFor();
+  assert.equal(await page.locator("dialog.cw-conflicts").count(), 0,
+    "reloading before a new upload is acknowledged must not report a conflict with the same file");
+  assert.deepEqual(errors, []);
+
   const failing = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
   await failing.addInitScript(() => {
     try { localStorage.setItem("opendirector.modelSetup.v1", "dismissed"); } catch {}
