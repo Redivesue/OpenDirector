@@ -95,13 +95,20 @@ try {
   assert.ok(asset, "the replaced media must be registered as an asset");
   assert.equal(asset.name, picture.name);
 
+  const loading = new Set();
+  page.on("request", (request) => loading.add(request));
+  for (const event of ["requestfinished", "requestfailed"]) page.on(event, (request) => loading.delete(request));
   await page.reload({ waitUntil: "commit" });
   acknowledge();
-  await page.unroute(commands);
   await page.waitForFunction(() => {
     const workspace = document.querySelector(".cw-workspace");
     return workspace?.getAttribute("aria-busy") === "false" && !workspace.inert;
+  }).catch(async (error) => {
+    console.error("reload did not finish:", await page.locator("body").innerText(), errors,
+      [...loading].map((request) => `${request.method()} ${request.url()}`));
+    throw error;
   });
+  await page.unroute(commands);
   await page.waitForFunction((id) => {
     const image = document.querySelector(`.react-flow__node[data-id="${id}"] img`);
     return Boolean(image && image.complete && image.naturalWidth > 0);
