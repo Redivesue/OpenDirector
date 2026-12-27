@@ -156,8 +156,8 @@ html[data-desktop-platform="win32"]:not([data-desktop-fullscreen]) .od-home-bar 
   background: var(--home-ink);
   color: var(--home-surface);
 }
-.od-home button.od-home-create:enabled:hover { opacity: .88; }
-.od-home [role="alert"], .od-home [role="status"] { justify-content: center; margin-top: 14px; overflow-wrap: anywhere; }
+.od-home button.od-home-create:enabled:hover { background: var(--home-ink); opacity: .88; }
+.od-home [role="alert"], .od-home [role="status"] { justify-content: center; flex-wrap: wrap; margin-top: 14px; overflow-wrap: anywhere; }
 .od-home [role="alert"] button { flex: none; background: var(--home-active); color: var(--home-ink); }
 
 .od-home section { margin-top: 34px; }

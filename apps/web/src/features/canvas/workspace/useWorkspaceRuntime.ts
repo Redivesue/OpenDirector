@@ -124,7 +124,7 @@ export function useWorkspaceRuntime(entry?: HomeEntry): WorkspaceRuntime {
   })();
   const { notifications, notify, dismiss } = useCanvasNotifications();
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
-    fromIdea || entry === "blank" ? "canvas" : needsFirstCanvasSetup() ? "agent" : readWorkspaceMode());
+    needsFirstCanvasSetup() ? "agent" : fromIdea || entry === "blank" ? "canvas" : readWorkspaceMode());
   const preferenceWarningShown = useRef(false);
   const changeWorkspaceMode: WorkspaceRuntime["changeWorkspaceMode"] = (mode, options) => {
     if (mode !== workspaceMode) {

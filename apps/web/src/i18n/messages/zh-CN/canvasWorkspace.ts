@@ -1,5 +1,7 @@
 /** Canvas workspace shell: topbar, side panels, menus, dialogs and toasts. */
 export const canvasWorkspace = {
+  "home.resume": "上次创建未完成。重试会继续使用原项目。",
+  "home.startNew": "另建项目",
   "home.draftConflict": "项目只读或已有其他草稿。你的想法仍保留在首页。",
   "home.title": "首页",
   "home.brand": "OpenDirector",

@@ -20,7 +20,9 @@ interface HomePageProps {
   onCreate: () => void;
   onBlank: () => void;
   onOpen: (id: string) => void;
+  canRetry: boolean;
   onRetry: () => void;
+  onStartNew?: () => void;
 }
 
 const examples = [
@@ -42,7 +44,7 @@ const pageSize = 12;
 
 export default function HomePage({
   projects, lastId, loading, error, busy, idea,
-  onIdeaChange, onCreate, onBlank, onOpen, onRetry,
+  onIdeaChange, onCreate, onBlank, onOpen, canRetry, onRetry, onStartNew,
 }: HomePageProps) {
   const { locale, setLocale, t } = useI18n();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -118,7 +120,9 @@ export default function HomePage({
         {busy && <div role="status"><span className="canvas-loading-spinner" />{t("app.loading")}</div>}
         {error && (
           <div role="alert">
-            {error}<button disabled={busy} onClick={onRetry}>{t("common.retry")}</button>
+            <span>{error}</span>
+            <button disabled={busy || !canRetry} onClick={onRetry}>{t("common.retry")}</button>
+            {onStartNew && <button disabled={busy} onClick={onStartNew}>{t("home.startNew")}</button>}
           </div>
         )}
 

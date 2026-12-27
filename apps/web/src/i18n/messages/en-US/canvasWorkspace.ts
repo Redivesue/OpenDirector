@@ -1,4 +1,6 @@
 export const canvasWorkspace = {
+  "home.resume": "Project creation was interrupted. Retry to continue in the same project.",
+  "home.startNew": "Create separately",
   "home.draftConflict": "This project is read-only or already has a draft. Your idea is still here.",
   "home.title": "Home",
   "home.brand": "OpenDirector",

@@ -21,6 +21,12 @@ function defaultName(suffix: number) {
   return suffix === 1 ? tNow("errors.backend.untitled") : tNow("errors.backend.untitledSuffix", { suffix });
 }
 
+function pendingCreation(): Action | null {
+  const action = window.history.state?.homeCreation;
+  if ((action?.kind === "idea" || action?.kind === "blank") && typeof action.id === "string") return action;
+  return null;
+}
+
 function readIdea() {
   try { return sessionStorage.getItem(draftKey) ?? ""; }
   catch { return ""; }
@@ -66,9 +72,9 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
   const [projects, setProjects] = useState<WorkspaceProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(pendingCreation);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
-  const pending = useRef<Action | null>(null);
   const running = useRef(false);
 
   useEffect(() => {
@@ -77,7 +83,7 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
     listWorkspaceProjects({ fresh: true }).then(result => {
       if (!cancelled) setProjects(result.projects);
     }).catch(reason => {
-      if (!cancelled && !pending.current) setError(errorMessage(reason));
+      if (!cancelled) setError(previous => previous || errorMessage(reason));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [reload]);
@@ -90,15 +96,17 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
     } catch { return; }
   }
 
-  async function enter(kind: HomeEntry, existingId?: string) {
+  async function enter(kind: HomeEntry, id = pending?.kind === kind ? pending.id : crypto.randomUUID()) {
     if (running.current || (kind === "idea" && !idea.trim())) return;
     running.current = true;
     setBusy(true);
     setError("");
-    const id = existingId ?? (pending.current?.kind === kind ? pending.current.id : crypto.randomUUID());
     const action = { kind, id };
-    pending.current = action;
+    setPending(action);
     try {
+      if (kind !== "existing") {
+        window.history.replaceState({ ...window.history.state, homeCreation: action }, "");
+      }
       const document = await openFromHome(action, idea, t);
       window.history.replaceState(null, "", workspaceProjectPath(id));
       if (kind === "idea") changeIdea("");
@@ -114,12 +122,15 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
 
   return <HomePage
     projects={projects} lastId={lastWorkspaceProjectId()} loading={loading}
-    busy={busy} error={error} idea={idea} onIdeaChange={changeIdea}
+    busy={busy} idea={idea} onIdeaChange={changeIdea}
+    error={error || (!busy && pending ? t("home.resume") : "")}
+    canRetry={pending?.kind !== "idea" || !!idea.trim()}
+    onStartNew={pending && pending.kind !== "existing" && (pending.kind === "blank" || idea.trim())
+      ? () => void enter(pending.kind, crypto.randomUUID()) : undefined}
     onCreate={() => void enter("idea")} onBlank={() => void enter("blank")}
     onOpen={id => void enter("existing", id)}
     onRetry={() => {
-      const action = pending.current;
-      if (action) void enter(action.kind, action.id);
+      if (pending) void enter(pending.kind, pending.id);
       else { setError(""); setReload(value => value + 1); }
     }}
   />;
