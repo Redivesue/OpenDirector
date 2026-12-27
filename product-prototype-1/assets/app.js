@@ -107,22 +107,6 @@
     { id: 'review', icon: 'flag', label: () => L('原型说明', 'About this prototype') },
   ];
 
-  function tabbar(page) {
-    if (page === 'home' || page === 'projects') return OD.strip();
-    /* 从首页打开的片子只留“首页”和它自己 */
-    const film = location.hash === '#/canvas/blank' && S.ui.boards && S.ui.boards.blank && S.ui.boards.blank.name;
-    const tabs = [
-      { id: 'home', icon: 'home', label: L('首页', 'Home') },
-      ...(film ? [] : [{ id: 'canvas', icon: 'canvas', label: L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue') }]),
-      { id: 'canvas/blank', icon: 'plus', label: (S.ui.boards && S.ui.boards.blank && S.ui.boards.blank.name) ? L(S.ui.boards.blank.name.zh, S.ui.boards.blank.name.en).replace(/</g, '&lt;') : L('未命名画布', 'Untitled canvas') },
-      ...(film ? [] : [{ id: 'timeline', icon: 'timeline', label: L('时间线 · 全屏编辑', 'Timeline · full screen') }]),
-    ];
-    const cur = location.hash.replace(/^#\/?/, '') || 'home';
-    const on = (id) => cur === id || (id !== 'canvas' && cur.split('/')[0] === id && !id.includes('/'));
-    return `<div class="dots"><i></i><i></i><i></i></div>${tabs.map((t) => `<a class="tab ${on(t.id) ? 'active' : ''}" href="#/${t.id}">${I[t.icon]}${t.label}</a>`).join('')}
-      <span class="spacer"></span>`;
-  }
-
   function side(page) {
     if (OD.side) return OD.side(page);
     const hw = HW[S.hw];
@@ -157,11 +141,12 @@
     lastHash = location.hash;
     notes.length = 0;
     pinCount = 0;
+    if (OD.syncCanvas() === false) return;
     if (OD.shellState) OD.shellState();
     document.documentElement.lang = S.lang === 'en' ? 'en' : 'zh-CN';
     const out = fn(rest);
     const navId = name === 'timeline' ? 'canvas' : name;
-    document.getElementById('tabbar').innerHTML = tabbar(name);
+    OD.renderTabs(name);
     document.getElementById('side').innerHTML = side(navId);
     document.getElementById('shell').classList.toggle('collapsed', !!out.noSide);
     const main = document.getElementById('main');
@@ -170,6 +155,7 @@
     document.getElementById('notes').innerHTML = notesPanel(out.title || '');
     bindShell();
     if (out.after) out.after(main);
+    OD.restoreComposer();
   }
 
   function bindShell() {

@@ -142,19 +142,28 @@
     const tw = (v) => (typeof v === 'string' ? T(v, v) : v);
     const put = (type, x, y, title, o) => addNode(p, type, { pos: [x, y], exact: true, title, noSel: true, st: 'done', vers: 1, adopted: 1, ...o });
     if (f.idea) {
+      b.brief = f.idea;
       S.assistant = true; const more = f.extra || T('', '');
       say(p, 'user', T(f.idea + more.zh, f.idea + more.en));
       const src = put('text', 80, 80, T('想法', 'Idea'), { text: T(f.idea + more.zh, f.idea + more.en) });
       const draft = () => {
         b.drafted = true;
-        const nd = put('text', 420, 80, T('剧本草稿', 'Script draft'), { text: T(`${f.idea}\n\n开场：交代地点和人物\n转折：平静被打破\n高潮：人物做出选择\n结尾：停在一个画面上`, `${f.idea}\n\nOpening: the place and the person\nTurn: the calm breaks\nPeak: a choice is made\nEnding: hold on one image`) });
+        const nd = put('text', 420, 80, T('剧本草稿', 'Script draft'), { text: f.draftText ?? OD.drafts.draft(f.idea) });
+        b.draftId = nd.id;
         b.wires.push([src.id, nd.id]);
-        say(p, 'bot', T('剧本草稿放在画布上了（原型示意）。可以直接改字；没问题的话，我就拆成镜头。', 'The script draft is on the canvas (sample text). Edit it directly, or tell me to split it into shots.'));
+        say(p, 'bot', T('这是按文字分段的演示草稿，未解析附件。可以直接改写，每行一镜。', 'This demo arranges your text into a draft without reading attachments. Edit it directly, one shot per line.'));
+        if (f.storyRows) {
+          const board = put('board', 760, 80, T('分镜表', 'Storyboard'), { rows: f.storyRows });
+          b.wires.push([nd.id, board.id]);
+          if (f.splitRequest) say(p, 'user', f.splitRequest);
+          b.splitRequest = f.splitRequest;
+          say(p, 'tool', T(`已恢复 ${board.rows.length} 镜`, `Restored ${board.rows.length} shots`));
+        }
         if (f.onDraft) f.onDraft(b.onScreen !== false);
       };
       if (f.script) draft(); else {
         say(p, 'bot', T('收到。我先把它写成剧本，写好放在画布上给你看。', 'Got it. I’ll write a script first and put it on the canvas for you.'));
-        setTimeout(() => { if (b.drafted || f.board !== b) return; const keep = S.ui.boards.blank; S.ui.boards.blank = b; b.onScreen = keep === b && OD.route() === 'canvas'; draft(); S.ui.boards.blank = keep; b.fitNext = true; if (keep === b && OD.route() === 'canvas') OD.refresh(true); }, 3200);
+        setTimeout(() => { if (b.drafted || f.board !== b) return; const keep = S.ui.boards.blank; S.ui.boards.blank = b; b.onScreen = keep === b && OD.route() === 'canvas'; draft(); S.ui.boards.blank = keep; b.fitNext = true; if (keep === b && OD.route() === 'canvas') OD.refresh(true); }, 750);
       }
     } else if (f.doc) put('text', 80, 80, T('剧本', 'Script'), { text: f.doc });
     else if (f.say && f.say.kind === 'ask') { S.assistant = true; say(p, f.say.pick ? 'pick' : 'bot', f.say.ask || tw(f.say.text), { pick: f.say.pick, act: f.say.act2 }); }
@@ -172,6 +181,7 @@
   /* ---------- 生成队列：本机显存一次只跑一个任务 ---------- */
   function enqueue(p, n) { const b = B(p); b.qc += 1; n.st = 'queue'; n.qt = b.qc; n.pct = 0; }
   const modelOf = (n) => {
+    if (B().canvasBrief && (n.type === 'text' || n.type === 'board')) return L('本地演示', 'Local demo');
     const cp = S.ui.cv.comp;
     return { video: OD.modelName('video', cp.model.video), image: OD.modelName('image', cp.model.image), char: OD.modelName('image', cp.model.image), audio: OD.modelName('voice', cp.model.voice), music: 'MiniMax-Music3', text: L('助手 · 外部 CLI', 'Assistant · external CLI'), board: L('助手 · 外部 CLI', 'Assistant · external CLI'), style: L('本地分析', 'Local analysis') }[n.type];
   };
@@ -185,8 +195,15 @@
     n.vers += 1; n.pct = 100; n.ko = false;
     if (n.type === 'video' && n.adopted) n.st = 'cand'; else { n.st = 'done'; n.adopted = n.vers; }
     if (n.shot && n.type === 'video' && n.st === 'done') { const s = n.shot; s.img = n.img || s.to || s.img; s.st = 'done'; delete s.to; delete s.p; n.img = s.img; n.was = mark(s); }
-    if (n.type === 'text') n.text = n.genKind === 'polish' && tx(n.text).trim() ? `${tx(n.text)}\n${L('（已润色：句子更短，语气更轻松）', '(Polished: shorter lines, lighter tone)')}` : SCRIPT;
-    if (n.type === 'board') n.rows = ROWS();
+    if (n.type === 'text') n.text = n.genKind === 'polish' && tx(n.text).trim() ? `${tx(n.text)}\n${L('（已润色：句子更短，语气更轻松）', '(Polished: shorter lines, lighter tone)')}` : b.brief ? OD.drafts.draft(tx(n.prompt) || b.brief) : SCRIPT;
+    if (n.type === 'board') {
+      n.rows = n.pendingRows || ROWS();
+      delete n.pendingRows;
+      if (b.brief) {
+        const film = OD.homeState().films.find(f => f.board === b);
+        if (film) film.stage = T(`已拆成 ${n.rows.length} 镜`, `${n.rows.length} shots planned`);
+      }
+    }
     if (n.type === 'image') { n.cnt = S.ui.cv.comp.imgN; n.pick = n.cnt === 1 ? 0 : null; }
     const tt = titleT(n); const tn = tt.zh; const te = tt.en;
     say(p, 'tool', n.st === 'cand' ? T(`${tn} 新结果 v${n.vers} 已生成 · 作为候选，当前仍用 v${n.adopted}`, `${te} v${n.vers} ready · kept as a candidate, v${n.adopted} still in use`) : T(`${tn} 已生成${n.type === 'image' && n.cnt > 1 ? ` · ${n.cnt} 张候选，点一张采用` : ''}`, `${te} done${n.type === 'image' && n.cnt > 1 ? ` · ${n.cnt} candidates, click one to adopt` : ''}`));
@@ -214,11 +231,30 @@
     : n.st === 'queue' ? `<div class="gen-ov" style="background:#141416e6"><span class="dim">${L('排队中 · 本机一次跑一个', 'Queued · one job at a time locally')}</span></div>` : '');
   const ph = (icon, t) => `<div class="gph">${I[icon]}<span>${t}</span></div>`;
 
+  function scriptCell(n, i, compact = false) {
+    const label = L(`第 ${i + 1} 镜`, `Shot ${i + 1}`);
+    return `<textarea class="${compact ? 'compact-shot' : 'script-shot'}" data-row="${i}" aria-label="${label}" rows="2" style="width:100%;resize:vertical;line-height:1.5;padding:6px 8px;font-size:14px;border-radius:6px;background:#17171b;color:#ececf2;border:1px solid #38383f">${esc(tx(n.rows[i].t))}</textarea>`;
+  }
+  function scriptTable(n) {
+    return `<div class="nbody" style="position:relative">
+      <div class="script-scroll" style="max-height:300px;overflow:auto;overscroll-behavior:contain">
+        <table class="tbl sb-tbl"><thead><tr><th>#</th><th>${L('分镜文字', 'Shot text')}</th><th style="width:70px">${L('秒数', 'Seconds')}</th></tr></thead>
+          <tbody>${n.rows.map((r,i) => `<tr><td>${i + 1}</td><td>${scriptCell(n, i)}</td><td>
+            <input type="number" class="script-duration" min="1" max="600" data-row="${i}" aria-label="${L(`第 ${i+1} 镜秒数`, `Shot ${i+1} seconds`)}" value="${r.dur}" style="width:54px;background:#17171b;border-radius:6px;border:1px solid #38383f;padding:6px;color:inherit"></td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <div class="row" style="padding:8px 10px;border-top:1px solid var(--line)">
+        <button class="btn sm" data-act="grow" data-id="${n.id}">${I.plus}${L('加一镜', 'Add shot')}</button>
+        <button class="btn sm" data-act="gbatch" data-id="${n.id}">${I.spark}${L('模拟批量生成', 'Simulate batch')}</button>
+        <button class="btn sm" data-act="wf-preview" style="margin-left:auto">${I.eye}${L('预览分镜稿', 'Preview shots')}</button>
+      </div></div>`;
+  }
+
   function body(p, n) {
     const b = B(p);
     switch (n.type) {
       case 'text':
-        return `<div class="nbody text" style="padding:0;position:relative"><textarea class="gta" id="ta-${n.id}" data-id="${n.id}" placeholder="${L('写剧本、旁白或任何文字；也可以选中后让助手写', 'Write a script or notes, or let the assistant write it')}">${esc(tx(n.text))}</textarea>${ov(n)}</div>`;
+        return `<div class="nbody text" style="padding:0;position:relative"><textarea class="gta" ${n.id === b.draftId && b.scriptBoard ? 'style="font-size:14px;height:286px"' : B(p).ideaId ? 'style="font-size:14px"' : ''} id="ta-${n.id}" data-id="${n.id}" placeholder="${L('写剧本、旁白或任何文字；也可以选中后让助手写', 'Write a script or notes, or let the assistant write it')}">${esc(tx(n.text))}</textarea>${ov(n)}</div>`;
       case 'image': {
         let inner;
         if (n.vers && n.cnt > 1) inner = `<div class="ggrid">${Array.from({ length: n.cnt }, (_, k) => `<div class="gpick ${n.pick === k ? 'on' : ''}" data-act="gpick" data-id="${n.id}" data-v="${k}"><div style="position:absolute;inset:0;${hue(k + n.vers)}">${n.art && OD.art ? OD.art.card(n.art, k) : scene((n.sc + k) % 6, { caption: false })}</div>${n.pick === k ? `<span class="badge accent">${L('采用', 'In use')}</span>` : ''}</div>`).join('')}</div>`;
@@ -250,8 +286,9 @@
         return `<div class="nbody" style="padding:10px;font-size:11px;position:relative;min-height:70px">${n.vers ? `<div class="row" style="gap:6px;margin-bottom:6px">${cols.map((c) => `<span style="width:18px;height:18px;border-radius:5px;background:${c}"></span>`).join('')}</div><div>${tx(nm)}</div><div class="dim">${L('连到的镜头都按这套色彩和质感生成', 'Connected shots follow this palette and texture')}</div>` : `<div class="dim">${L('选一个预设，或从选中的图片提取', 'Pick a preset or extract from an image')}</div>`}${ov(n)}</div>`;
       }
       case 'board': {
+        if (n.id === b.scriptBoard) return scriptTable(n);
         const rows = n.rows || [];
-        return `<div class="nbody" style="position:relative">${rows.length ? `<table class="tbl sb-tbl" style="font-size:10.5px"><thead><tr><th>#</th><th>${L('画面', 'Shot')}</th><th>${L('运镜', 'Camera')}</th><th>${L('镜长', 'Len')}</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${tx(r.t)}</td><td class="muted">${tx(r.cam)}</td><td>${r.dur}s</td></tr>`).join('')}</tbody></table>` : `<div class="gph" style="height:90px">${I.table}<span>${L('从上游剧本拆分，或手动加一行', 'Split from an upstream script, or add rows')}</span></div>`}
+        return `<div class="nbody" style="position:relative">${rows.length ? `<table class="tbl sb-tbl" style="font-size:10.5px"><thead><tr><th>#</th><th>${L('画面', 'Shot')}</th><th>${L('运镜', 'Camera')}</th><th>${L('镜长', 'Len')}</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(tx(r.t))}</td><td class="muted">${tx(r.cam)}</td><td>${r.dur}s</td></tr>`).join('')}</tbody></table>` : `<div class="gph" style="height:90px">${I.table}<span>${L('从上游剧本拆分，或手动加一行', 'Split from an upstream script, or add rows')}</span></div>`}
           <div class="row" style="padding:7px 10px;border-top:1px solid var(--line)"><button class="btn sm" data-act="grow" data-id="${n.id}">${I.plus}${L('加一行', 'Add row')}</button>${rows.length ? `<button class="btn sm primary" data-act="gbatch" data-id="${n.id}">${I.spark}${L(`批量生成 ${rows.length} 镜`, `Generate ${rows.length} shots`)}</button>` : ''}<span class="dim" style="font-size:10.5px">${L('每镜一个视频节点，排队生成', 'One video node per row, queued')}</span></div>${ov(n)}</div>`;
       }
       case 'timeline': {
@@ -289,9 +326,10 @@
 
   function gnode(p, n) {
     const b = B(p); const ty = TYPES()[n.type]; const sel = b.gsel === n.id;
+    if (n.role) return OD.workflow.node(b, n, I[ty.icon]);
     const tag = n.type === 'image' && n.pick != null && n.cnt > 1 ? `<span class="badge" style="height:15px;margin-left:4px">${L(`采用第 ${n.pick + 1} 张`, `using #${n.pick + 1}`)}</span>` : '';
     const plus = DOWN[n.type].length ? `<button class="gplus" id="gp-${n.id}" data-act="gplus" data-id="${n.id}" title="${L('接一个下游节点', 'Add a downstream node')}">${I.plus}</button>` : '';
-    return `<div class="node gnode ${sel ? 'sel' : ''} ${n.fresh ? 'born' : ''}" id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${ty.w}px" data-act="gsel" data-id="${n.id}"><div class="nlabel">${I[ty.icon]}${esc(title(n))}${tag}</div>${sel ? nodeBar(p, n) : ''}<div style="position:relative">${body(p, n)}${plus}</div></div>`;
+    return `<div class="node gnode ${sel ? 'sel' : ''} ${n.fresh ? 'born' : ''}" id="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${n.id === b.scriptBoard ? 436 : ty.w}px" data-act="gsel" data-id="${n.id}"><div class="nlabel">${I[ty.icon]}${esc(title(n))}${tag}</div>${sel ? nodeBar(p, n) : ''}<div style="position:relative">${body(p, n)}${plus}</div></div>`;
   }
   G.nodes = (p) => B(p).nodes.map((n) => gnode(p, n)).join('');
 
@@ -353,7 +391,7 @@
         prompt = false;
         chips = chip('ggen', '', `${I.spark}${L('AI 写剧本', 'AI write script')}`, `data-id="${n.id}" data-k="write"`) + chip('ggen', '', `${I.wand}${L('润色', 'Polish')}`, `data-id="${n.id}" data-k="polish"`) + chip('gsplit', '', `${I.table}${L('拆成分镜表', 'To storyboard')}`, `data-id="${n.id}"`);
         hint = L('直接在节点里打字；或让助手写', 'Type in the node, or let the assistant write');
-        cost = L('外部 CLI 助手', 'External CLI assistant');
+        cost = b.canvasBrief ? L('本地演示', 'Local demo') : L('外部 CLI 助手', 'External CLI assistant');
         break;
       case 'timeline':
         prompt = false;
@@ -404,8 +442,9 @@
     const bottom = comp ? host.clientHeight - comp.offsetTop + 12 : 64;
     return { host, l: 70, t: 58, w: host.clientWidth - 90, h: host.clientHeight - 58 - bottom };
   };
-  function fit(main, p) {
+  function fit(main, p, full = false) {
     const b = B(p); const a = AV(main);
+    if (!full && b.workflow && !b.gsel && OD.workflow.frame(b, a)) return;
     const els = [...main.querySelectorAll('#stage > .node')];
     if (!els.length) { b.view = { x: a.l + 20, y: a.t + 20, z: 1 }; return; }
     let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
@@ -429,7 +468,11 @@
       if (!A || !C) return '';
       const x1 = A.offsetLeft + A.offsetWidth; const y1 = A.offsetTop + 10 + A.offsetHeight / 2;
       const x2 = C.offsetLeft; const y2 = C.offsetTop + 10 + C.offsetHeight / 2;
-      const k = Math.max(40, Math.abs(x2 - x1) / 2);
+      if (b.workflow && A.offsetLeft === C.offsetLeft) {
+        const x = A.offsetLeft + A.offsetWidth / 2, start = A.offsetTop + A.offsetHeight;
+        return `<path d="M${x} ${start} V ${C.offsetTop + C.querySelector('.nbody').offsetTop}"/><circle cx="${x}" cy="${C.offsetTop + C.querySelector('.nbody').offsetTop}" r="3" fill="#9584bc"/>`;
+      }
+      const k = Math.max(28, Math.abs(x2 - x1) / 2);
       const tn = byId(b, c); const hot = tn && (tn.st === 'gen');
       return `<path class="${hot ? 'hot' : ''}" d="M${x1} ${y1} C ${x1 + k} ${y1}, ${x2 - k} ${y2}, ${x2} ${y2}"/><circle cx="${x2}" cy="${y2}" r="3" fill="#6b6578"/>`;
     }).join('');
@@ -461,13 +504,45 @@
     if (b.focus) { ensureVisible(main, p, b.focus); b.focus = null; }
     apply(main, p); drawWires(p);
     b.nodes.forEach((n) => { n.fresh = false; });
-    main.querySelectorAll('.gta').forEach((t) => t.addEventListener('input', () => { const n = byId(b, t.dataset.id); if (n) n.text = t.value; }));
+    const board = byId(b, b.scriptBoard);
+    if (board) {
+      main.querySelectorAll('.script-shot,.compact-shot').forEach(field => field.addEventListener('input', () => {
+        const i = Number(field.dataset.row);
+        board.rows[i].t = T(field.value, field.value);
+        board.edited = true;
+        const other = main.querySelector(`.${field.matches('.script-shot') ? 'compact-shot' : 'script-shot'}[data-row="${i}"]`);
+        if (other) other.value = field.value;
+      }));
+      main.querySelectorAll('.script-duration').forEach(input => {
+        const row = board.rows[Number(input.dataset.row)];
+        input.addEventListener('input', () => {
+          if (!input.value || !input.validity.valid) return;
+          row.dur = Number(input.value);
+          board.edited = true;
+        });
+        input.addEventListener('change', () => { input.value = row.dur; });
+      });
+    }
+    const editors = main.querySelectorAll('.gta');
+    // HTML discards the first line break immediately following a textarea tag.
+    // Restore it when a pasted screenplay begins with blank lines.
+    if (b.scriptBoard) editors.forEach(field => {
+      if (field.dataset.id === b.draftId) field.value = tx(byId(b, b.draftId)?.text);
+    });
+    editors.forEach(t => t.addEventListener('input', () => {
+      const n = byId(b, t.dataset.id);
+      if (!n) return;
+      n.text = t.value;
+      if (n.id === b.draftId || n.id === b.ideaId) editors.forEach(other => {
+        if (other !== t && other.dataset.id === n.id) other.value = t.value;
+      });
+    }));
     const gp = main.querySelector('#gPrompt');
     if (gp) gp.addEventListener('input', () => { const n = byId(b, gp.dataset.id); if (n) n.prompt = gp.value; });
     if (b.refocus) { const el = main.querySelector(`#${b.refocus}`); b.refocus = null; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
 
     host.addEventListener('wheel', (e) => {
-      if (e.target.closest('textarea')) return;
+      if (e.target.closest('textarea, .script-scroll')) return;
       e.preventDefault();
       const v = b.view; const r = host.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
@@ -482,7 +557,7 @@
       if (e.button !== 0) return;
       const t = e.target;
       const gn = t.closest('.gnode');
-      const blocked = t.closest('button, a, textarea, input, .pin, .gplus, .node-bar, [data-act]:not(.gnode):not(tr)');
+      const blocked = t.closest('button, a, textarea, input, audio, video, .pin, .gplus, .node-bar, [data-act]:not(.gnode):not(tr)');
       let mode = null;
       if (gn && !blocked) mode = 'node';
       else if (!t.closest('.node, .pin, button, a, textarea')) mode = 'pan';
@@ -513,18 +588,33 @@
   const node = (el) => byId(B(), el.dataset.id);
   OD.acts.gsel = (el, e) => {
     const b = B(); const id = el.dataset.id;
+    if (b.scriptBoard && e?.target.closest('textarea,input,.script-scroll')) return;
     if (b.gsel === id) return;
     b.gsel = id;
     if (e && e.target && e.target.tagName === 'TEXTAREA') b.refocus = e.target.id;
     OD.refresh();
   };
   OD.acts.gadd = (el) => {
-    const p = proj(); const k = el.dataset.k;
-    const n = addNode(p, k);
-    if (k === 'text') b2(p).refocus = `ta-${n.id}`;
+    const p = proj(); const k = el.dataset.k; const b = B(p);
+    // Keep the first few notes side by side while the creator compares ideas.
+    // Leave manual zoom, large boards and explicit drop positions alone.
+    const notes = k === 'text' && p === 'blank' && !b.workflow && !b.drafted
+      && b.view?.z >= 0.95 && b.view.z <= 1.1 && b.nodes.length > 0
+      && b.nodes.length < 3 && b.nodes.every(item => item.type === 'text');
+    let pos;
+    if (notes) {
+      const a = AV(document.getElementById('main'));
+      const right = Math.max(...b.nodes.map(item => item.x)) + TYPES().text.w + 48;
+      const span = right + TYPES().text.w + 16 - Math.min(...b.nodes.map(item => item.x));
+      if (a.w >= span * 0.8 && Math.max(...b.nodes.map(item => item.y)) - Math.min(...b.nodes.map(item => item.y)) < 200) {
+        pos = [right, b.nodes[0].y];
+        b.fitNext = true;
+      }
+    }
+    const n = addNode(p, k, { pos });
+    if (k === 'text') b.refocus = `ta-${n.id}`;
     OD.closePop(true); OD.refresh();
   };
-  const b2 = (p) => B(p);
   OD.acts.gplus = (el) => {
     const b = B(); const n = node(el);
     OD.pop(el, `<div class="pop-sec">${L('接一个下游节点', 'Add downstream')}</div>${DOWN[n.type].map((k) => `<div class="pop-item" data-act="gaddfrom" data-id="${n.id}" data-k="${k}"><span class="pi-ico">${I[TYPES()[k].icon]}</span><div style="flex:1"><b>${TYPES()[k].name}</b><div class="dim">${{ 'video:video': L('接续：从这段结尾接着生成', 'Continue from the end of this clip'), 'video:timeline': L('加入时间线，排在最后', 'Append to the timeline'), 'text:board': L('按段落拆成分镜行', 'Split into storyboard rows'), 'board:video': L('按每一行建一个视频节点', 'One video node per row'), 'image:video': L('这张图作为参考', 'Use this image as reference'), 'image:char': L('从这张图建角色卡', 'Build a character from it') }[`${n.type}:${k}`] || L(`引用「${title(n)}」`, `References “${title(n)}”`)}</div></div></div>`).join('')}<div class="pop-foot"><span class="dim">${L('连线只表示引用；不会自动执行上下游，也不决定拼接顺序', 'Wires mean reference only; they do not run jobs or set clip order')}</span></div>`, { w: 300 });
@@ -560,10 +650,43 @@
   }
   OD.acts.gtotl = (el) => toTimeline(proj(), node(el));
   OD.acts.gderive = (el) => { const p = proj(); const src = node(el); addNode(p, 'video', { from: src.id, sc: src.pick != null ? (src.sc + src.pick) % 6 : src.sc, prompt: T('让画面动起来：镜头缓慢推进', 'Bring it to life: slow push in') }); OD.refresh(); };
-  function split(p, src) {
+  function resplitScript(b) {
+    const source = byId(b, b.draftId);
+    if (!source || !tx(source.text).trim()) return OD.toast(L('请先填写原剧本。', 'Enter the script first.'));
+    const previous = byId(b, b.scriptBoard);
+    const apply = () => {
+      OD.closeModal();
+      const board = previous || addNode('blank', 'board', { from: source.id, noSel: true, title: T('分镜表', 'Storyboard'), st: 'done', vers: 1, adopted: 1 });
+      b.scriptBoard = board.id;
+      b.brief = tx(source.text);
+      board.rows = OD.drafts.scriptRows(b.brief);
+      board.edited = false;
+      b.gsel = b.focus = null;
+      b.fitNext = true;
+      const f = OD.homeState().films.find(f => f.board === b);
+      if (f) f.stage = T(`已拆成 ${board.rows.length} 镜`, `${board.rows.length} shots planned`);
+      say('blank', 'tool', T(`已按当前剧本重新拆成 ${board.rows.length} 镜`, `Split the current script into ${board.rows.length} shots`));
+      OD.refresh();
+    };
+    if (!previous?.edited) return apply();
+    const modal = OD.modal(L('按当前剧本重新拆镜？', 'Split the current script again?'),
+      `<p>${L('当前分镜表中手动编辑的内容将被替换。', 'This will replace your manual storyboard edits.')}</p>
+       <div class="mbtn"><button class="btn" data-act="close">${L('保留修改','Keep edits')}</button><button class="btn primary" id="scriptReplace">${L('重新拆镜','Split again')}</button></div>`);
+    modal.querySelector('#scriptReplace').onclick = apply;
+  }
+  function split(p, src, instruction = '') {
+    if (B(p).scriptBoard && B(p).draftId === src.id) return resplitScript(B(p));
     const n = addNode(p, 'board', { from: src.id });
+    if (src.id === B(p).ideaId) B(p).brief = tx(src.text);
+    if (B(p).brief) {
+      n.pendingRows = OD.drafts.storyboard(tx(src.text), B(p).brief, instruction);
+      B(p).fitNext = true;
+      B(p).focus = null;
+      // Keep the full storyboard readable until the user selects a node.
+      if (B(p).ideaId) B(p).gsel = null;
+    }
     n.genKind = 'split'; enqueue(p, n);
-    say(p, 'cmd', `opendirector storyboard create --from ${src.id} --split paragraphs`);
+    if (!B(p).brief) say(p, 'cmd', `opendirector storyboard create --from ${src.id} --split paragraphs`);
     OD.refresh(); runQ(p); return n;
   }
   OD.acts.gsplit = (el) => { const p = proj(); const src = node(el); if (!tx(src.text).trim()) { OD.toast(L('剧本还是空的：先打字或点「AI 写剧本」', 'The script is empty: type or use AI write first')); return; } split(p, src); };
@@ -575,7 +698,7 @@
     bd.rows.forEach((r, i) => {
       const ex = b.wires.find(([a, c]) => a === bd.id && byId(b, c) && byId(b, c).row === i);
       if (ex) { vids.push(byId(b, ex[1])); return; }
-      const v = addNode(p, 'video', { from: bd.id, pos: [bd.x + 380 + 90, y], prompt: r.t, title: T(`镜头 ${i + 1} · ${r.t.zh}`, `Shot ${i + 1} · ${r.t.en}`), sc: r.sc == null ? i % 6 : r.sc, dur: r.dur, row: i, noSel: true });
+      const v = addNode(p, 'video', { from: bd.id, pos: [bd.x + 380 + 90, y], prompt: r.t, title: b.brief ? T(`镜头 ${i + 1}`, `Shot ${i + 1}`) : T(`镜头 ${i + 1} · ${r.t.zh}`, `Shot ${i + 1} · ${r.t.en}`), sc: r.sc == null ? i % 6 : r.sc, dur: r.dur, row: i, noSel: true });
       y = v.y + 200; vids.push(v);
     });
     const ch = b.nodes.find((n) => n.type === 'char' && n.vers);
@@ -590,7 +713,16 @@
     OD.refresh(); runQ(p);
   }
   OD.acts.gbatch = (el) => batch(proj(), node(el));
-  OD.acts.grow = (el) => { const n = node(el); n.rows.push({ t: T('新的一镜', 'New shot'), cam: T('固定', 'Static'), dur: 5, sc: n.rows.length % 6 }); OD.refresh(); };
+  OD.acts.grow = (el) => {
+    const n = node(el);
+    if (n.id === B().scriptBoard) {
+      n.rows.push({t: T('',''), cam: T('未指定','Unspecified'), dur: 5, sc: n.rows.length % 6});
+      n.edited = true;
+      OD.refresh();
+      document.querySelector('.script-scroll tr:last-child .script-shot')?.focus();
+      return;
+    }
+    n.rows.push({ t: T('新的一镜', 'New shot'), cam: T('固定', 'Static'), dur: 5, sc: n.rows.length % 6 }); OD.refresh(); };
 
   OD.acts.ggen = (el) => {
     const p = proj(); const b = B(p); const n = node(el);
@@ -599,6 +731,11 @@
     if (n.st === 'gen' || n.st === 'queue') { OD.toast(L('这个节点已经在队列里', 'This node is already queued')); return; }
     if (n.type === 'video' && (n.mode || S.ui.cv.comp.mode) !== 'cont' && !ups(b, n.id).some((id) => isVisual(b, id))) { OD.toast(L('还缺参考图：见生成面板里的提示', 'A reference is missing: see the panel')); return; }
     if (n.type === 'style' && n.vers) { n.vers = 0; }
+    if (n.id === b.scriptBoard) return resplitScript(b);
+    if (n.type === 'board' && b.brief) {
+      const source = ups(b, n.id).map(id => byId(b, id)).find(node => node?.type === 'text');
+      n.pendingRows = OD.drafts.storyboard(tx(source?.text || n.prompt || b.brief), b.brief, tx(n.prompt));
+    }
     n.genKind = el.dataset.k || 'gen';
     enqueue(p, n);
     const cmd = { text: 'assistant write', board: 'storyboard split', image: 'image create', char: 'character create --views 3', audio: 'voice create', music: 'music create', video: 'video create', style: 'style lock' }[n.type];
@@ -670,9 +807,10 @@
     v.x = cx - (cx - v.x) * (z2 / v.z); v.y = cy - (cy - v.y) * (z2 / v.z); v.z = z2;
     apply(main, p);
   };
-  OD.acts.gfit = () => { const p = proj(); const main = document.getElementById('main'); fit(main, p); apply(main, p); };
+  OD.acts.gfit = () => { const p = proj(); const main = document.getElementById('main'); fit(main, p, true); apply(main, p); };
 
   OD.acts.gfiles = (el) => {
+    if (proj() === 'blank') return OD.workflow.choose(B(), null, el.dataset.k === 'folder');
     OD.pop(el, `<div class="pop-sec">${el.dataset.k === 'folder' ? L('本地文件夹 · ~/Movies/rainbow', 'Local folder · ~/Movies/rainbow') : L('上传（模拟系统文件选择器）', 'Upload (simulated file picker)')}</div>${FILES().map(([k, nm, sc], i) => `<div class="pop-item" data-act="gfile" data-v="${i}">${k === 'audio' ? `<span class="pi-ico">${I.mic}</span>` : `<span class="pi-thumb">${scene(sc, { caption: false })}</span>`}<div style="flex:1"><b>${tx(nm)}</b><div class="dim">${TYPES()[k].name}</div></div></div>`).join('')}<div class="pop-foot"><span class="dim">${L('先登记成项目素材（带指纹），再放上画布；不依赖原路径', 'Registered as a project asset (fingerprinted) first; the original path is not needed')}</span></div>`, { w: 300, right: false });
   };
   OD.acts.gfile = (el) => {
@@ -704,6 +842,13 @@
   /* ---------- 空白画布页面 ---------- */
   OD.acts['cv-proj'] = (el) => {
     const cur = proj();
+    const f = cur === 'blank' && OD.homeState().films.find(f => f.board === B());
+    if (f) {
+      OD.pop(el, `<div class="pop-item" data-act="hm-rename" data-id="${f.id}">${I.text}${L('重命名项目', 'Rename project')}</div>
+        <div class="pop-item" data-act="go" data-href="#/projects">${I.folder}${L('全部项目', 'All projects')}</div>
+        <div class="pop-item" data-act="hm-blank">${I.plus}${L('新建空白画布', 'New blank canvas')}</div>`, { w: 214, below: true });
+      return;
+    }
     OD.pop(el, `<div class="pop-sec">${L('打开的画布', 'Open canvases')}</div>
       <div class="pop-item ${cur === 'demo' ? 'cur' : ''}" data-act="go" data-href="#/canvas"><span class="pi-thumb">${scene(2, { caption: false })}</span><div style="flex:1"><b>${L('科普短片 · 为什么天空是蓝的', 'Explainer · Why is the sky blue')}</b><div class="dim">${L('示例项目 · 助手已推进到第 5 阶段', 'Sample · assistant at stage 5')}</div></div></div>
       <div class="pop-item ${cur === 'blank' ? 'cur' : ''}" data-act="go" data-href="#/canvas/blank"><span class="pi-ico">${I.canvas}</span><div style="flex:1"><b>${B('blank').name ? esc(tx(B('blank').name)) : L('未命名画布', 'Untitled canvas')}</b><div class="dim">${L(`${G.count('blank')} 个节点`, `${G.count('blank')} node${G.count('blank') === 1 ? '' : 's'}`)}</div></div></div>
@@ -711,10 +856,22 @@
   };
   OD.acts['gnew-blank'] = () => { OD.closePop(true); OD.newFilm(); if (location.hash === '#/canvas/blank') OD.render(); else location.hash = '#/canvas/blank'; };
 
+  function splitDraft(instruction = '') {
+    const b = B('blank');
+    if (b.scriptBoard) return resplitScript(b);
+    const source = byId(b, b.draftId);
+    if (!source || !tx(source.text).trim()) { OD.toast(L('请先填写草稿', 'Write your draft first')); return; }
+    if (b.nodes.some(n => n.type === 'board' && n.pendingRows)) { OD.toast(L('正在拆分镜头', 'Preparing shots')); return; }
+    b.splitRequest = instruction || T('按草稿拆成分镜表', 'Turn draft into shots');
+    say('blank', 'user', b.splitRequest);
+    split('blank', source, instruction);
+  }
+  OD.acts['draft-split'] = () => splitDraft();
+
   const bMsg = (m) => {
     const t = tx(m.text);
     if (m.k === 'user') return `<div class="msg user">${esc(t)}</div>`;
-    if (m.k === 'tool') return `<div class="tool-call">${I.check}${t}</div>`;
+    if (m.k === 'tool') return `<div class="tool-call">${I.check}${esc(t)}</div>`;
     if (m.k === 'cmd') return `<div class="tool-call">${I.terminal}<code>${t}</code></div>`;
     if (m.k === 'plan' && OD.motionPlanMsg) return OD.motionPlanMsg('blank', m);
     if (m.k === 'skill' && OD.skillMsg) return OD.skillMsg('blank', m);
@@ -722,40 +879,82 @@
     if (m.k === 'gate') return `<div class="stagebox"><div class="sh">${m.done ? I.check : I.warn}<b>${m.done ? L('已决定', 'Decided') : L('需要你决定', 'Your call')}</b></div><div class="sb">${t}</div>${m.done ? '' : `<div class="gate">${m.btns.map(([act, lb], i) => `<button class="btn sm ${i ? '' : 'primary'}" data-act="${act}">${tx(lb)}</button>`).join('')}</div>`}</div>`;
     return `<div class="msg bot">${t}</div>`;
   };
+  function compactDraft(b) {
+    const draft = byId(b, b.draftId);
+    const idea = byId(b, b.ideaId);
+    if (!draft && idea) return `<div class="compact-draft"><label>${L('创意想法', 'Creative idea')}
+      <textarea class="gta" rows="4" data-id="${idea.id}">${esc(tx(idea.text))}</textarea></label></div>`;
+    if (!draft) return '';
+    if (b.scriptBoard) {
+      const shots = byId(b, b.scriptBoard);
+      return `<div class="compact-draft"><label>${L('原剧本', 'Original script')}
+        <textarea class="gta" rows="4" data-id="${draft.id}">${esc(tx(draft.text))}</textarea></label>
+        ${shots ? `<b>${L('分镜表','Storyboard')}</b>${shots.rows.map((r, i) => `<label>${i+1} · ${r.dur}s${scriptCell(shots, i, true)}</label>`).join('')}` : ''}</div>`;
+    }
+    const board = b.nodes.findLast(n => n.type === 'board' && n.rows.length);
+    return `<div class="compact-draft">
+      <label>${L('剧本草稿', 'Script draft')}
+        <textarea class="gta" rows="4" data-id="${draft.id}">${esc(tx(draft.text))}</textarea>
+      </label>
+      ${board ? `<b>${L('分镜表', 'Storyboard')}</b><ol>${board.rows.map(r => `<li>${esc(tx(r.t))} <small>${esc(tx(r.cam))} · ${r.dur}s</small></li>`).join('')}</ol>
+        <button class="btn sm" data-act="draft-split">${L('按当前草稿重新拆镜', 'Split revised draft')}</button>` : ''}
+    </div>`;
+  }
+  function canvasBriefStatus(b) {
+    const { skill, fileCount, hasMedia } = b.canvasBrief;
+    const labels = [];
+    if (fileCount) labels.push(L(`已放入 ${fileCount} 个文件节点。`, `${fileCount} file node${fileCount === 1 ? '' : 's'} added.`));
+    if (hasMedia) labels.push(L('刷新后需重选媒体。', 'Reselect media after a refresh.'));
+    if (skill) labels.push(L(`技能「${esc(tx(skill))}」尚未执行。`, `Skill “${esc(tx(skill))}” has not run.`));
+    return `<section class="stagebox" role="status">
+      <div class="sh">${I.canvas}<strong>${L('已放到画布，尚未发给助手。', 'On the canvas. Nothing sent to the assistant.')}</strong></div>
+      <div class="sb" style="line-height:1.7">${L('可先编辑「创意想法」。点击「按这份想法起草」或发送补充要求后，才会用文字起草脚本。', 'Edit the idea first. Drafting starts only when you choose “Draft from this idea” or send instructions below. Only text is used.')}
+      ${labels.length ? `<div class="dim" style="margin-top:6px">${labels.join(' ')}</div>` : ''}</div>
+    </section>`;
+  }
   function assistantBlank() {
     const b = B('blank');
+    if (b.workflow) return OD.workflow.assistant(b);
+    const staged = b.canvasBrief && !b.drafted && byId(b, b.ideaId);
     const sel = b.gsel && byId(b, b.gsel);
     const qs = [];
+    if (byId(b, b.ideaId) && !byId(b, b.draftId)) qs.push(['brief-draft', L('按这份想法起草', 'Draft from this idea')]);
+    if (byId(b, b.scriptBoard)) qs.push(['wf-preview', L('预览与下载分镜稿', 'Preview and download outline')]);
+    if (b.scriptBoard && byId(b, b.draftId)) qs.push(['draft-split', L('按当前剧本重新拆镜', 'Split revised script')]);
+    else if (byId(b, b.draftId) && !b.nodes.some(n => n.type === 'board')) qs.push(['draft-split', L('按草稿拆成分镜表', 'Turn draft into shots')]);
+    const scriptActions = qs.length;
     if (OD.skillReady && OD.skillReady(b)) qs.push(['skill-distill', L('将刚刚的流程沉淀成一个供你审核的 skill？', 'Turn that run into a skill for you to review?')]);
-    if (!b.nodes.length) qs.push(['agent-build', L('搭一支 30 秒科普短片：为什么会有彩虹', 'Build a 30 s explainer: why rainbows happen')]);
-    if (!b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', L('一句话出动效成片：OpenDirector 本地版发布，12 秒', 'One line to a motion cut: OpenDirector local launch, 12 s')]);
+
+    if (b.nodes.length && !b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', L('一句话出动效成片：OpenDirector 本地版发布，12 秒', 'One line to a motion cut: OpenDirector local launch, 12 s')]);
     const ch = b.nodes.find((n) => n.type === 'char' && n.vers);
-    if (!b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', ch ? L(`让「${titleT(ch).zh}」当主讲人，结合产品介绍做 20 秒讲解动画（配音 + 音效）`, `Have “${titleT(ch).en}” present a 20 s product explainer (voice-over + SFX)`) : OD.EXP_Q()]);
-    if (!b.mine && !ch && (!b.mrun || b.mrun.st !== 'run')) qs.push(['mx-seed', L('先放示例素材：主讲人角色卡 + 产品介绍 + logo', 'Place sample assets first: presenter, product notes, logo')]);
+    if (b.nodes.length && !b.mine && (!b.mrun || b.mrun.st !== 'run')) qs.push(['motion-auto', ch ? L(`让「${titleT(ch).zh}」当主讲人，结合产品介绍做 20 秒讲解动画（配音 + 音效）`, `Have “${titleT(ch).en}” present a 20 s product explainer (voice-over + SFX)`) : OD.EXP_Q()]);
+    if (b.nodes.length && !b.mine && !ch && (!b.mrun || b.mrun.st !== 'run')) qs.push(['mx-seed', L('先放示例素材：主讲人角色卡 + 产品介绍 + logo', 'Place sample assets first: presenter, product notes, logo')]);
     if (sel && sel.type === 'image' && sel.vers) qs.push(['bq-video', L('把选中的图片做成 5 秒视频', 'Turn the selected image into a 5 s video')]);
     if (b.nodes.some((n) => n.type === 'video' && n.vers)) qs.push(['bq-tl', L('把所有视频按顺序放进时间线', 'Put every video on the timeline in order')]);
-    if (qs.length < 3) qs.push(['bq-hint', L('你能帮我做什么？', 'What can you do here?')]);
+    if (staged || b.scriptBoard) qs.splice(scriptActions);
+    else if (qs.length < 3) qs.push(['bq-hint', L('你能帮我做什么？', 'What can you do here?')]);
     return `<aside class="assistant ${S.assistant ? '' : 'hidden'}" id="assistant">
-      <div class="as-head"><span class="who">${I.spark}${L('AI 助手', 'Assistant')}</span><span class="badge">${OD.agentBadge()}</span><span style="flex:1"></span><button class="icon-btn" id="closeAs">${I.x}</button></div>
+      <div class="as-head"><span class="who">${I.spark}${L('AI 助手', 'Assistant')}</span><span class="badge">${b.canvasBrief ? L('本地演示', 'Local demo') : OD.agentBadge()}</span><span style="flex:1"></span><button class="icon-btn" id="closeAs" aria-label="${L('关闭助手', 'Close assistant')}">${I.x}</button></div>
       <div class="as-body" style="position:relative">
-        ${b.name && b.nodes.length ? '' : `<div class="msg bot">${L('这是一块空白画布。你可以从左侧工具栏放节点自己做，也可以告诉我目标，我会把节点一个个放到画布上，搭好后停下来等你确认。我放的节点和你放的一样，都可以直接改。', 'This is a blank canvas. Place nodes from the left toolbar, or tell me the goal and I will place nodes one by one, then stop for your OK. My nodes are ordinary nodes you can edit.')}</div>`}
-        ${b.msgs.map(bMsg).join('')}
+        ${b.name && b.nodes.length ? '' : `<div class="msg bot">${L('想做什么样的作品？描述一下场景和主角，我会先在画布上起草一份可编辑的脚本。', 'What do you want to make? Describe the scene and your subject for an editable draft on the canvas.')}</div>`}
+        ${staged ? canvasBriefStatus(b) : ''}${b.msgs.map(bMsg).join('')}${compactDraft(b)}
         ${b.building ? `<div class="tool-call"><span class="dot run"></span>${L('正在搭建…', 'Building…')}</div>` : ''}
       </div>
       <div class="as-input">
         <div class="quick">${qs.slice(0, 4).map(([a, t]) => `<button data-act="${a}"${a === 'motion-auto' ? ` data-q="${esc(t)}"` : ''}>${t}</button>`).join('')}</div>
-        <div class="box"><textarea id="asText" placeholder="${L('说出你的目标，或 @ 画布上的节点…（回车发送）', 'Describe a goal, or @ a node… (Enter to send)')}"></textarea>
+        <div class="box"><textarea id="asText" placeholder="${b.scriptBoard ? L('修改原剧本后，输入「重新拆镜」…', 'After editing the script, type “split into shots”…') : staged ? L('补充要求，按回车开始起草…', 'Add instructions, then press Enter to draft…') : L('说出你的目标，或 @ 画布上的节点…（回车发送）', 'Describe a goal, or @ a node… (Enter to send)')}"></textarea>
         <div class="row"><span style="flex:1"></span><span class="send" data-act="as-send" style="cursor:pointer">${I.chev}</span></div></div>
-        ${OD.agentChip()}
+        ${b.canvasBrief ? `<div class="dim" style="margin-top:7px;font-size:12px">${b.scriptBoard ? L('本地拆镜，默认每镜 5 秒，可修改。', 'Split locally. Each shot defaults to 5s and can be edited.') : L('本地模拟起草，内容不会发往外部服务。', 'Local draft demo. Nothing is sent to external services.')}</div>` : OD.agentChip()}
         ${pin('idea', L('交互建议：助手在画布上现场搭建', 'Idea: the assistant builds on the canvas'), L('点上面的快捷回复：助手每一步都是一次真实的节点操作（左边能看到节点一个个出现、连线），搭完停在确认点。你随时可以拖动、改字、删节点，助手下一步会先读最新状态。', 'Each assistant step is a real node operation you can watch; it stops at a checkpoint.'), 'right:60px;bottom:40px')}
       </div></aside>`;
   }
   function empty() {
-    return `<div class="gempty"><div style="font-size:15px;font-weight:600;margin-bottom:6px">${L('空白画布', 'Blank canvas')}</div>
-      <div class="dim" style="font-size:12px">${L('从左侧工具栏放一个节点，或者让右侧助手先搭个结构', 'Place a node from the toolbar, or let the assistant build a structure')}</div>
-      <div class="grow-btns">${[['text', 'text', L('文本', 'Text')], ['image', 'image', L('图片', 'Image')], ['video', 'video', L('视频', 'Video')], ['board', 'table', L('分镜表', 'Storyboard')], ['char', 'user', L('角色卡', 'Character')]].map(([k, ic, t]) => `<button class="btn sm" data-act="gadd" data-k="${k}">${I[ic]}${t}</button>`).join('')}</div>
-      <div class="row" style="gap:8px;justify-content:center"><button class="btn primary glow" data-act="agent-build">${I.spark}${L('让助手搭一支 30 秒科普短片', 'Let the assistant build a 30 s explainer')}</button><button class="btn" data-act="mxe-open">${I.motion}${L('一句话出动效成片 · 看示例', 'One line to a motion cut · examples')}</button></div>
-      <div class="dim" style="font-size:11px;margin-top:10px">${L('或把本地文件拖进来（左侧文件夹 / 上传）', 'Or drop local files here (folder / upload on the left)')}</div></div>`;
+    return `<div class="gempty wf-empty">
+      <div>${L('双击画布添加文本，或拖入素材', 'Double-click to add text, or drop in media')}</div>
+      <div class="grow-btns"><button class="btn sm" data-act="gadd" data-k="text">${I.text}${L('添加文本','Add text')}</button>
+        <button class="btn sm" data-act="gfiles" data-k="upload">${I.upload}${L('导入素材','Import media')}</button>
+        <button class="btn sm" data-act="wf-chat">${I.spark}${L('让助手起草','Draft with AI')}</button>
+      </div></div>`;
   }
 
   OD.acts['agent-build'] = () => {
@@ -774,7 +973,7 @@
       () => { ids.y = addNode(p, 'style', { pos: [40, 560], exact: true, title: T('风格锁定', 'Style lock'), st: 'done', vers: 1, adopted: 1, noSel: true }).id; say(p, 'cmd', 'opendirector style lock --preset soft-flat'); },
       () => { ids.v = addNode(p, 'audio', { pos: [360, 330], exact: true, from: ids.s, title: T('旁白', 'Narration'), prompt: T(SCRIPT.zh.split('\n').slice(3).map((l) => l.replace(/^\S+\s/, '')).join(''), SCRIPT.en.split('\n').slice(3).map((l) => l.replace(/^\S+\s/, '')).join(' ')), noSel: true }).id; say(p, 'cmd', `opendirector voice create --from ${ids.s} --voice bright-youth --no-submit`); },
       ...ROWS().map((r, i) => () => {
-        const v = addNode(p, 'video', { pos: [860, 40 + i * 200], exact: true, from: ids.b, title: T(`镜头 ${i + 1} · ${r.t.zh}`, `Shot ${i + 1} · ${r.t.en}`), prompt: r.t, sc: r.sc, dur: r.dur, row: i, noSel: true });
+        const v = addNode(p, 'video', { pos: [860, 40 + i * 200], exact: true, from: ids.b, title: b.brief ? T(`镜头 ${i + 1}`, `Shot ${i + 1}`) : T(`镜头 ${i + 1} · ${r.t.zh}`, `Shot ${i + 1} · ${r.t.en}`), prompt: r.t, sc: r.sc, dur: r.dur, row: i, noSel: true });
         B(p).wires.push([ids.c, v.id]);
         (ids.vs = ids.vs || []).push(v.id);
         say(p, 'cmd', `opendirector video create --node ${v.id} --row ${i + 1} --ref ${ids.c},${ids.y} --no-submit`);
@@ -820,10 +1019,14 @@
     if (!v) return null;
     ta.value = '';
     const b = B('blank');
+    if (b.workflow) return OD.workflow.send(b, v);
+    if (b.ideaId && !byId(b, b.draftId)) return OD.workflow.draftFromChat(b, v);
+    if (!b.nodes.length || (b.imported && !b.draftId)) return OD.workflow.draft(b, v);
+    if (b.draftId && /拆.{0,12}镜|分镜|storyboard|split.{0,20}shots/i.test(v)) { splitDraft(v); return null; }
     if (OD.skillReady && OD.skillReady(b) && /沉淀|skill|技能/i.test(v)) { OD.acts['skill-distill'](); return null; }
     if (b.mrun && b.mrun.st === 'stopped' && /^(继续|接着|continue|resume)/i.test(v)) { OD.acts['motion-resume'](); return null; }
     if (OD.motionAuto && /动效|动画|讲解|主讲|motion|animat|explainer|presenter/i.test(v)) { OD.motionAuto('blank', v); return null; }
-    if (!b.nodes.length) { OD.acts['agent-build'](); b.msgs[b.msgs.length - 2].text = v; OD.refresh(); return null; }
+
     say('blank', 'user', v);
     say('blank', 'bot', T('收到。我会先读画布上的最新状态（包括你刚才的改动）再继续。原型不接后端，这条回复只做示意；可以试试上面的快捷回复。', 'Got it. I will read the latest canvas state, including your edits, before continuing. (Prototype: try the quick replies above.)'));
     OD.refresh(); return null;
@@ -831,12 +1034,13 @@
 
   function blankPage() {
     const b = B('blank');
-    const html = `<div class="canvas-wrap">
+    const html = `<div class="canvas-wrap home-canvas ${b.workflow ? 'wf-wrap' : ''}">
       <div class="canvas" id="cv">
-        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${b.name ? esc(tx(b.name)) : L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} node${b.nodes.length === 1 ? '' : 's'}`)}</span><span class="meta"><span class="dot ok"></span> ${L('已保存到本机', 'Saved locally')}</span>
+        <div class="canvas-head"><img src="assets/img/logo.png" style="width:26px;border-radius:6px"><span class="title" id="cvTitle" data-act="cv-proj" style="cursor:pointer">${b.name ? esc(tx(b.name)) : L('未命名画布', 'Untitled canvas')} ${I.down}</span><span class="meta">${L(`节点 ${b.nodes.length}`, `${b.nodes.length} node${b.nodes.length === 1 ? '' : 's'}`)}</span>${OD.draftStatus(b)}
           <span class="spacer"></span>
           ${b.name ? '' : `<a class="badge ok" href="#/models" style="height:24px;padding:0 9px">${I.chip}${L(`本地 ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 就绪`, `Local ${Object.values(S.ui.svc).filter((v) => v === 'run').length + 1}/5 ready`)}</a>`}
-          <button class="btn sm" data-act="toast" data-msg="${L('已导出画布为 PNG', 'Canvas exported as PNG')}">${L('导出画布', 'Export canvas')}</button></div>
+          ${OD.saveButton(b)}</div>
+        ${b.workflow ? OD.workflow.navigation(b) : ''}
         ${G.toolrail('blank')}
         <div id="stageHost" class="stageHost" style="position:absolute;inset:0"><div class="stage" id="stage" style="width:2000px;height:1200px"><svg class="wires" id="gwires" width="2000" height="1200"></svg>${G.nodes('blank')}</div></div>
         ${b.nodes.length ? '' : empty()}
@@ -850,9 +1054,17 @@
       html, wide: true, noSide: true, title: L('空白画布', 'Blank canvas'),
       after(main) {
         G.after(main, 'blank');
-        const cl = main.querySelector('#closeAs'); cl && cl.addEventListener('click', () => { S.assistant = false; OD.render(); });
-        const o = main.querySelector('#openAs'); o && o.addEventListener('click', () => { S.assistant = true; OD.render(); });
-        const t = main.querySelector('#asText'); t && t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); OD.acts['as-send'](); } });
+        OD.workflow.after(main, b);
+        main.querySelector('#stageHost').addEventListener('dblclick', e => {
+          if (e.target.closest('.node')) return;
+          const r = main.querySelector('#stageHost').getBoundingClientRect(), v = b.view;
+          const n = addNode('blank', 'text', { pos: [(e.clientX-r.left-v.x)/v.z, (e.clientY-r.top-v.y)/v.z], exact: true });
+          b.refocus = 'ta-' + n.id;
+          OD.refresh();
+        });
+        const cl = main.querySelector('#closeAs'); cl && cl.addEventListener('click', () => { S.assistant = false; b.fitNext = true; OD.render(); });
+        const o = main.querySelector('#openAs'); o && o.addEventListener('click', () => { S.assistant = true; b.fitNext = true; OD.render(); });
+        const t = main.querySelector('#asText'); t && t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); OD.acts['as-send'](); } });
       },
     };
   }

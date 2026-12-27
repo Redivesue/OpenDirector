@@ -850,3 +850,21 @@ body.hot-on .main .node.sel[data-act] > .nbody { outline: none; }
 .skc-rev { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 11px; line-height: 1.45; }
 .skc-rev b { font-weight: 600; }
 .skc-rev span::before { content: '· '; color: var(--warn); }
+
+/* On phones the chat can show the Home draft at a readable scale.
+   The compact field and canvas node edit the same draft. */
+.compact-draft { display: none; }
+@media (max-width: 760px) {
+  .home-canvas .assistant { position: absolute; inset: 0; z-index: 20; width: 100%; border: 0; }
+  .home-canvas .as-body > * { flex-shrink: 0; }
+  .home-canvas .canvas-head .title { overflow: hidden; text-overflow: ellipsis; }
+  .home-canvas .canvas-head .meta { display: none; }
+  .home-canvas .msg, .home-canvas .quick button { font-size: 14px; }
+  .home-canvas .quick button { min-height: 38px; }
+  .home-canvas .compact-draft { display: block; font-size: 15px; line-height: 1.6; }
+  .home-canvas .compact-draft textarea { display: block; width: 100%; height: 110px; margin: 8px 0 14px; border: 1px solid var(--line-2); background: #202023; border-radius: 12px; padding: 12px; color: inherit; font-size: 16px; line-height: 1.5; }
+  .home-canvas .compact-draft textarea:focus-visible { outline: 2px solid var(--accent); }
+  .home-canvas .compact-draft ol { padding-inline-start: 24px; overflow-wrap: anywhere; }
+  .home-canvas .compact-draft li { margin: 6px 0; }
+  .home-canvas .compact-draft small { color: var(--text-2); }
+}
