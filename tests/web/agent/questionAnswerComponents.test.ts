@@ -13,6 +13,7 @@ import {
   buildSubmissionAnswers,
   type QuestionGroupDraft,
 } from "../../../apps/web/src/features/assistant/questionAnswerDrafts.ts";
+import { createPlanDrafts } from "../../../apps/web/src/features/assistant/planDrafts.ts";
 import { setActiveLocale } from "../../../apps/web/src/i18n/messages.ts";
 
 const hooks = registerHooks({
@@ -279,7 +280,7 @@ test("summary shows saved answer sources and limits continuation actions to retr
     status: "resume_failed",
     errorCode: "continuation_plan_missing",
   });
-  assert.ok(failure.includes("Try again"));
+  assert.ok(failure.includes("Retry"));
   assert.ok(failure.includes("The updated plan did not arrive"));
   for (const status of [
     "completed",
@@ -327,7 +328,7 @@ test("only the current executable revision offers confirmation", () => {
     createElement(PlanConfirmationCard, { task: { ...planTask, ...overrides }, onConfirm: () => {}, onAdjust: async () => {} }),
   );
   for (const [locale, waiting, review, verify] of [
-    ["zh-CN", "待确认", "仅供审阅", "上次结果待确认"],
+    ["zh-CN", "待确认", "仅供审阅", "上次结果未确认"],
     ["en-US", "Waiting for confirmation", "For review only", "Last result unconfirmed"],
   ] as const) {
     setActiveLocale(locale);
@@ -359,5 +360,35 @@ test("plan previews expose every step status as localized text without action co
     const html = renderToStaticMarkup(createElement(PlanConfirmationCard, { task }));
     assert.deepEqual([...html.matchAll(/class="cw-plan-step-status">([^<]+)</g)].map((match) => match[1]), labels);
     assert.doesNotMatch(html, /<button|<select|<textarea/);
+  }
+});
+
+test("the plan editor warns about repeated changes and charges in both locales", () => {
+  const steps = [{ id: "step-1", content: "Scene", status: "completed" as const, operationId: "kept" }];
+  const task = {
+    ...planTask, plan: { ...planTask.plan, steps },
+    acceptedReceipts: [{ callId: "cli:removed", status: "applied" }],
+  } as unknown as DecisionTask;
+  const drafts = createPlanDrafts();
+  const draft = {
+    taskId: task.taskId, conversationId: task.conversationId, revision: 2, context: "",
+    prompt: "Storyboard", steps: ["Scene"], choices: {},
+  };
+  drafts.replace(draft, draft);
+  for (const [locale, copy] of [
+    ["zh-CN", [
+      "调整步骤", "保存新版计划",
+      "重新执行可能重复修改或产生费用。保存后需再次确认。",
+      "我已了解：之前有些修改不属于当前步骤，执行调整后的计划可能会重复这些修改。",
+    ]],
+    ["en-US", [
+      "Adjust steps", "Save changes",
+      "Running a step again may duplicate changes or incur charges. After saving, confirm the plan again before it runs.",
+      "I understand that some earlier changes are not part of the current steps, and running the adjusted plan may repeat them.",
+    ]],
+  ] as const) {
+    setActiveLocale(locale);
+    const html = renderToStaticMarkup(createElement(PlanConfirmationCard, { task, drafts, onAdjust: async () => {} }));
+    for (const text of copy) assert.ok(html.includes(text), text);
   }
 });

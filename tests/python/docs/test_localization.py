@@ -69,9 +69,9 @@ def test_decision_errors_are_localized_by_code():
         ('plan_confirmation_required', '当前计划不能调整。',
          'Check the current plan status and complete any required confirmation before continuing.'),
         ('plan_step_reexecution_required', '修订可能重做已执行的写入。请先确认要沿用或重做的步骤。',
-         'This revision may repeat a write. Confirm which executed steps to keep or run again before revising the plan.'),
+         'The adjusted plan may repeat a change. Confirm which completed steps to keep or run again before adjusting the plan.'),
         ('continuation_status_unknown', '原操作状态待核对，暂不能执行新版计划。',
-         'The last result is unconfirmed. Check it before running an updated plan.'),
+         'The last result is unconfirmed. Check it before running the adjusted plan.'),
     ]:
         assert localized_error(request('zh-CN'), chinese=chinese, status=409, code=code) == chinese
         assert localized_error(request('en-US'), chinese=chinese, status=409, code=code) == english
@@ -84,7 +84,7 @@ def test_execution_errors_are_localized_by_code():
         (409, 'plan_missing', '当前任务尚无可确认的计划版本。',
          'The task has no plan to confirm. Save the plan first.'),
         (422, 'plan_step_kind_mismatch', '只有检查步骤可以登记检查结果。',
-         'Only inspection steps can record an inspection result.'),
+         'Only check steps can record a check result.'),
         (409, 'continuation_resume_failed', '接续启动失败。',
          'The assistant could not continue. Retry using the saved answer.'),
         (409, 'continuation_plan_missing', '接续没有保存新版计划。',

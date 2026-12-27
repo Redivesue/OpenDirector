@@ -226,7 +226,7 @@ export const assistant = {
   "assistant.reply.toolDenied": "已拒绝：超出 OpenDirector 的放行范围。",
   "assistant.reply.toolWaitingForAnswer": "请先回答当前问题，再继续任务。",
   "assistant.reply.toolPlanConfirmationRequired": "请先确认当前计划，再修改工程或发起生成。",
-  "assistant.reply.toolPlanStepKindMismatch": "只有检查步骤可以登记检查结果。",
+  "assistant.reply.toolPlanStepKindMismatch": "只有检查步骤可以记录检查结果。",
   "assistant.reply.toolAssistantBusy": "当前回复仍在进行中，请等回复结束后重试。",
   "assistant.reply.toolPlanReexecution": "请先选择哪些已完成的步骤要保留或重新执行，再调整计划。",
   "assistant.reply.toolPlanRevisionStale": "计划已更新，请查看最新版本后再继续。",
@@ -430,7 +430,7 @@ export const assistant = {
   "assistant.plan.stepStatus.completed": "已完成",
   "assistant.plan.stepStatus.failed": "失败",
   "assistant.plan.reviewSteps": "调整步骤",
-  "assistant.plan.detachedWrites": "我已了解：之前有些修改不属于当前步骤，再次执行可能会重复修改。",
+  "assistant.plan.detachedWrites": "我已了解：之前有些修改不属于当前步骤，执行调整后的计划可能会重复这些修改。",
   "assistant.plan.redoWarning": "请逐步选择保留原结果或重新执行。重新执行可能重复修改或产生费用。保存后需再次确认。",
   "assistant.plan.summary": "计划说明",
   "assistant.plan.editStep": "第 {number} 步",
@@ -452,7 +452,7 @@ export const assistant = {
   "assistant.plan.confirmed": "已确认 v{revision}",
   "assistant.plan.executing": "正在执行计划…",
   "assistant.plan.completed": "计划已完成",
-  "assistant.plan.statusUnknown": "上次结果待确认",
+  "assistant.plan.statusUnknown": "上次结果未确认",
 
   // Reference tokens, chips and the reference editor.
   "assistant.reference.token": "［参考{index}：{name}］",

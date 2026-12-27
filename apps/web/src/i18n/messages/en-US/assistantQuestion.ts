@@ -9,7 +9,7 @@ export const assistantQuestion = {
   "assistant.question.customAnswerTag": "Custom answer",
   "assistant.question.defaultAnswerTag": "Default",
   "assistant.question.continue": "Continue",
-  "assistant.question.retryContinue": "Try again",
+  "assistant.question.retryContinue": "Retry",
   "assistant.question.conflictNotice": "A different answer was submitted in another tab. Review the saved answer before continuing.",
   "assistant.question.invalidatedNotice": "This question is no longer valid. Check the current task status before continuing.",
   "assistant.question.statusUnknownNotice": "The last result is unconfirmed. The request was not resent automatically.",
@@ -30,6 +30,6 @@ export const assistantQuestion = {
   "assistant.question.prevQuestion": "Previous",
   "assistant.question.nextQuestion": "Next",
   "assistant.question.continuationPlanMissing": "The answer is saved. The updated plan did not arrive. Continue to update the plan.",
-  "assistant.question.continuationResumeFailed": "Could not continue. Check the Agent configuration and try again.",
-  "assistant.question.continuationFailed": "Could not continue. Try again.",
+  "assistant.question.continuationResumeFailed": "Check the Agent configuration and try again.",
+  "assistant.question.continuationFailed": "Please try again.",
 } as const;

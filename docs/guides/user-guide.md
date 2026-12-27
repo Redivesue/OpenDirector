@@ -287,9 +287,9 @@ For assistants that support **Ask**, select it in the composer. Open a question 
 
 If you reload the same tab after your answer is saved while the reply is still streaming, the assistant continues once when the reply finishes. **Stop** keeps your answer for manual continuation. A plan awaiting confirmation uses the asset versions you reviewed. If a reference changes or is deleted, select the inputs again and send a new request.
 
-In **Auto**, ordinary progress plans run under the existing permissions without a confirmation card. After answering a question, use **Adjust plan** on that task’s card to revise the steps or keep an earlier result. Check the current version before choosing **Confirm and run**. Review-only plans and preview windows have no execution controls. After an interruption, check the saved results before retrying.
+In **Auto**, ordinary progress plans run under the existing permissions without a confirmation card. After answering a question, use **Adjust plan** on that task’s card to change the steps or keep an earlier result. Check the current version before choosing **Confirm and run**. Review-only plans and preview windows have no execution controls. After an interruption, check the saved results before retrying.
 
-If a step fails, choose **Adjust plan**. For previous writes, choose **Keep result** for an unchanged step or **Run again** to repeat it. Repeating a step can duplicate changes or incur charges. After saving your changes, confirm the plan again before it runs.
+If a step fails, choose **Adjust plan**. For previous changes, choose **Keep result** for an unchanged step or **Run again** to repeat it. Repeating a step can duplicate changes or incur charges. After saving your changes, confirm the plan again before it runs.
 
 If the plan changed while editing or saving, copy any text you need from **Unsaved changes** into the latest plan before reloading. Review your step choices again. When uploading an attachment to a regular message, wait for the upload to finish before reopening a deferred question. The attachment stays in the regular draft.
 

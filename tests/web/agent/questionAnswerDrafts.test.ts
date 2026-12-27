@@ -199,16 +199,16 @@ test("per-question drafts restore from session storage and survive unavailable s
 test("continuation errors use the current locale for known and unknown codes", () => {
   const errors = {
     "en-US": {
-      fallback: "Could not continue. Try again.",
-      resume: "Could not continue. Check the Agent configuration and try again.",
+      fallback: "Please try again.",
+      resume: "Check the Agent configuration and try again.",
       plan: "The answer is saved. The updated plan did not arrive. Continue to update the plan.",
       unknownStatus: "The last result is unconfirmed. The request was not resent automatically.",
     },
     "zh-CN": {
-      fallback: "未能继续，请重试。",
-      resume: "未能继续。请检查助手配置后重试。",
+      fallback: "请重试。",
+      resume: "请检查助手配置后重试。",
       plan: "答案已保存，新版计划尚未生成。可继续更新计划。",
-      unknownStatus: "上次结果待确认，未自动重复发送。",
+      unknownStatus: "上次结果未确认，未自动重复发送。",
     },
   } as const;
   for (const locale of ["en-US", "zh-CN"] as const) {

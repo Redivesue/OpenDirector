@@ -494,9 +494,9 @@ ENGLISH_BY_CODE = {
     "plan_missing": "The task has no plan to confirm. Save the plan first.",
     "plan_revision_stale": "This turn or plan revision is no longer current. Check the current task status before continuing.",
     "plan_confirmation_required": "Check the current plan status and complete any required confirmation before continuing.",
-    "plan_step_reexecution_required": "This revision may repeat a write. Confirm which executed steps to keep or run again before revising the plan.",
-    "plan_step_kind_mismatch": "Only inspection steps can record an inspection result.",
-    "continuation_status_unknown": "The last result is unconfirmed. Check it before running an updated plan.",
+    "plan_step_reexecution_required": "The adjusted plan may repeat a change. Confirm which completed steps to keep or run again before adjusting the plan.",
+    "plan_step_kind_mismatch": "Only check steps can record a check result.",
+    "continuation_status_unknown": "The last result is unconfirmed. Check it before running the adjusted plan.",
     "continuation_resume_failed": "The assistant could not continue. Retry using the saved answer.",
     "plan_execution_already_claimed": "Plan execution has already been accepted. Check the original execution segment.",
     "plan_execution_start_failed": "The assistant could not start plan execution. Retry by confirming the plan again.",
@@ -735,7 +735,7 @@ def localized_error(
 DECISION_ERRORS = {
     "continuation_resume_failed": "未能继续，请使用已保存的答案重试。",
     "plan_execution_start_failed": "计划执行启动失败，请重新确认计划后重试。",
-    "continuation_status_unknown": "上次结果待确认，请先核对，再继续执行。",
+    "continuation_status_unknown": "上次结果未确认，请先核对，再继续执行。",
     "continuation_plan_missing": "助手未保存新版计划，请使用已保存的答案重试。",
 }
 
