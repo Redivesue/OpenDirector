@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { launchBrowser } from "../engine.mjs";
+
+const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
+const headers = { "X-OpenDirector-Request": "1" };
+async function read(path) {
+  const response = await fetch(base + "/api/" + path, { headers });
+  assert.ok(response.ok, await response.clone().text());
+  return response.json();
+}
+assert.equal((await read("creation-test-health")).isolated, true);
+const browser = await launchBrowser();
+const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+const failures = [];
+const creates = [];
+const opens = [];
+const sends = [];
+const home = page.locator(".od-home");
+const input = home.locator("textarea");
+const composer = page.locator('#canvas-assistant [role="textbox"][contenteditable="true"]');
+const projects = "creation/projects";
+page.on("pageerror", error => failures.push(error.message));
+page.on("request", request => {
+  if (request.method() !== "POST") return;
+  const path = new URL(request.url()).pathname;
+  if (path.endsWith("/commands") && request.postDataJSON().type === "project.create")
+    creates.push(request.postDataJSON().projectId);
+  if (path.endsWith("/open-canvas")) opens.push(path);
+  if (path.includes("/assistant/")) sends.push(path);
+});
+async function checkDraft(id, text) {
+  await page.waitForURL(base + "/projects/" + id);
+  await page.locator('[data-workspace-mode="canvas"][data-chat-dock="right"]').waitFor();
+  await composer.waitFor();
+  await page.waitForFunction(text => document.querySelector('#canvas-assistant [contenteditable="true"]')
+    ?.innerText.includes(text), text);
+  const saved = await read(projects + "/" + id + "/assistant");
+  assert.equal(saved.draft, text);
+  assert.deepEqual(saved.messages, []);
+}
+
+try {
+  const count = (await read(projects)).projects.length;
+  await page.goto(base + "/?home");
+  await input.waitFor({ timeout: 10000 });
+  await page.evaluate(() => {
+    localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
+    localStorage.setItem("opendirector.workspaceMode.v1", "agent");
+    localStorage.setItem("opendirector.assistant-layout.v1", JSON.stringify({ open: false, side: "left" }));
+    localStorage.setItem("opendirector.assistant-floating.v1", JSON.stringify({ floating: true, position: { x: 0, y: 0 } }));
+  });
+  await page.reload();
+  await home.getByRole("heading", { name: "今天想拍点什么？" }).waitFor();
+  await home.locator(".od-home-language button").last().click();
+  await home.getByRole("button", { name: "Create", exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await home.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await input.fill("   ");
+  assert.ok(await home.locator(".od-home-create").isDisabled());
+  await input.fill("Keep this");
+  await home.locator(".od-home-example").first().click();
+  assert.match(await input.inputValue(), /^Keep this\n.+/);
+  assert.equal((await read(projects)).projects.length, count);
+  assert.deepEqual(opens, []);
+  assert.deepEqual(creates, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await home.locator(".od-home-language button").first().click();
+  const text = "给冷萃咖啡拍一支广告，最后一秒出现品牌名。";
+  await input.fill(text);
+  await page.route("**/assistant/draft", route => route.fulfill({ status: 503, json: { detail: "Unavailable" } }), { times: 1 });
+  await home.locator(".od-home-create").dblclick();
+  await home.getByRole("alert").waitFor();
+  assert.equal(await input.inputValue(), text);
+  assert.equal(creates.length, 1);
+  await home.getByRole("alert").getByRole("button").click();
+  const [id] = creates;
+  headers["X-OpenDirector-Client-Partition"] = await page.evaluate(() => localStorage.getItem("opendirector.clientPartition.v1"));
+  await checkDraft(id, text);
+  assert.equal(await page.locator(".cw-assistant-panel[data-floating]").count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.workspaceMode.v1")), "agent");
+  assert.equal(creates.length, 1);
+  await page.locator(".cw-home").click();
+  await input.waitFor();
+  assert.equal(await input.inputValue(), "");
+  await input.fill("留给下一次的想法");
+  await home.locator(".od-home-blank").click();
+  await page.locator('[data-workspace-mode="canvas"][data-edit-mode="edit"]').waitFor();
+  assert.equal(creates.length, 2);
+  assert.notEqual(creates[1], id);
+  assert.equal((await read(projects + "/" + creates[1])).canvasItems.length, 0);
+  assert.equal((await read(projects + "/" + creates[1] + "/assistant")).draft, "");
+  await page.locator(".cw-home").click();
+  await input.waitFor();
+  assert.equal(await input.inputValue(), "留给下一次的想法");
+  await home.locator('[data-project-id="' + id + '"]').click();
+  await page.waitForURL(base + "/projects/" + id);
+  await composer.waitFor();
+  assert.ok((await composer.innerText()).includes(text));
+  await page.reload();
+  await composer.waitFor();
+  assert.ok((await composer.innerText()).includes(text));
+  assert.deepEqual(failures, []);
+  assert.deepEqual(sends, []);
+  assert.equal((await read(projects)).projects.length, count + 2);
+  console.log(JSON.stringify({ count, creates, sends, failures }));
+} catch (error) {
+  console.error(page.url(), (await page.locator("body").innerText()).slice(0, 600), { failures, creates, opens, sends });
+  throw error;
+} finally {
+  await browser.close();
+}

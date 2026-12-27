@@ -1074,6 +1074,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       }}
     >
       <WorkspaceTopbar
+        onHome={() => void leaveWorkspace(async () => {
+          window.location.replace("/?home");
+          return true;
+        }).catch(error => notify(errorMessage(error)))}
         docId={doc.id}
         docTitle={doc.title}
         docDefaultNameIndex={doc.defaultNameIndex}

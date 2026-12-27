@@ -37,8 +37,12 @@ export function useAssistantLayout(
   onCollapse: () => void,
   mode: WorkspaceMode,
   onRestoreOpen: (open: boolean) => void,
+  startOnRight = false,
 ) {
-  const [dock, setDock] = useState(readDockPreference);
+  const [dock, setDock] = useState<DockPreference>(() => {
+    const saved = readDockPreference();
+    return startOnRight ? { ...saved, side: "right" } : saved;
+  });
   const { width: preferredWidth, side } = dock;
   const setPreferredWidth = (width: number | null) => setDock(previous => ({ ...previous, width }));
   const resizeDirection = side === "left" ? 1 : -1;
@@ -70,6 +74,7 @@ export function useAssistantLayout(
     surface,
     width,
     side => setDock(previous => ({ ...previous, side })),
+    startOnRight,
   );
   const stop = () => {
     drag.current = null;
@@ -105,6 +110,7 @@ export function useAssistantLayout(
     measure();
     return () => observer.disconnect();
   }, [root]);
+  const initialDock = useRef(dock);
   const desktopOpen = useRef(open);
   const wasMobile = useRef(mobile);
   useEffect(() => {
@@ -117,8 +123,9 @@ export function useAssistantLayout(
     }
     if (dragging) return;
     desktopOpen.current = open;
+    if (startOnRight && dock === initialDock.current && open) return;
     saveAssistantLayoutPreference({ width: dock.width, side: dock.side, open });
-  }, [dock, open, mobile, dragging, onRestoreOpen]);
+  }, [dock, open, mobile, dragging, onRestoreOpen, startOnRight]);
   useEffect(() => {
     document.body.classList.toggle("cw-resizing-assistant", dragging);
     return () => document.body.classList.remove("cw-resizing-assistant");
