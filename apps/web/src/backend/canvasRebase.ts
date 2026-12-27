@@ -250,9 +250,9 @@ export function rebaseCanvasDocument(base: CanvasDocument, local: CanvasDocument
     const sameMedia = sameTextMaterialization(l, r) || sameAssetMedia(l, r);
     const ancestorMoved = !equal(offset(l, mine), offset(r, theirs));
     for (const key of new Set([...original.keys(), ...left.keys(), ...right.keys()])) {
-      if (key === "media" && sameMedia) continue;
       const a = original.get(key), x = left.get(key), y = right.get(key);
       const ac = baseParts.get(key), xc = localParts.get(key), yc = remoteParts.get(key);
+      if (key === "media" && sameMedia && !equal(ac, yc)) continue;
       const guard = key === "geometry_hierarchy" && ancestorMoved &&
         ((!equal(a, x) && !equal(offset(b, before), offset(r, theirs))) ||
          (!equal(a, y) && !equal(offset(b, before), offset(l, mine))));

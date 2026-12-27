@@ -273,6 +273,13 @@ test("Canvas Rebase — an unacknowledged replacement matches the server copy of
   ]) assert.deepEqual(groupsFor(mine, changed), [["media"]]);
   assert.deepEqual(groupsFor(media, { ...server, backendAssetId: "asset-2", src: "opendirector-asset://proj-1/asset-2" }), [["media"]]);
   assert.deepEqual(groupsFor(media, server), []);
+  assert.deepEqual(groupsFor(media, { ...server, backendAssetId: "asset-2" }), [["media"]]);
+
+  const measured = { ...bound, media: { width: 128, height: 128 } };
+  const localOnly = rebaseCanvasDocument(
+    makeDoc([makeNode("n1", {}, bound)]), makeDoc([makeNode("n1", {}, measured)]), makeDoc([makeNode("n1", {}, bound)]));
+  assert.deepEqual(localOnly.conflicts, []);
+  assert.deepEqual(localOnly.merged.nodes[0]!.data.media, measured.media);
 });
 
 test("Canvas Rebase — separately valid moves cannot install a cyclic or orphaned group tree", async () => {
