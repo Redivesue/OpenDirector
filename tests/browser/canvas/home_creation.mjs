@@ -210,6 +210,16 @@ try {
   assert.equal(await page.locator(".cw-assistant-panel[data-floating]").count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.workspaceMode.v1")), "agent");
   assert.equal(creates.length, 1);
+  const floating = () => page.evaluate(() => JSON.parse(localStorage.getItem("opendirector.assistant-floating.v1")).floating);
+  assert.equal(await floating(), true);
+  await page.getByRole("button", { name: "停靠到左侧", exact: true }).click();
+  await page.locator('[data-chat-dock="left"]').waitFor();
+  await page.reload();
+  await page.getByTestId("workspace-mode-canvas").click();
+  await composer.filter({ hasText: text }).waitFor();
+  assert.equal(await floating(), false);
+  assert.equal(await page.locator("#canvas-assistant[data-floating]").count(), 0);
+  await page.locator('[data-chat-dock="left"]').waitFor();
   await page.locator(".cw-home").click();
   await input.waitFor();
   assert.equal(await input.inputValue(), "");

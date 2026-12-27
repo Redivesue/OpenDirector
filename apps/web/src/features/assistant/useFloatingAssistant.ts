@@ -121,7 +121,7 @@ export function useFloatingAssistant(
   }
   function commitDock(side: DockSide) {
     onDock(side);
-    if (preference.floating) save({ ...preference, floating: false });
+    save({ ...preference, floating: false });
   }
   function dockAt(move: Move, event: PointerEvent<HTMLElement>): DockSide | null {
     const x = event.clientX - move.surfaceOrigin.x;
