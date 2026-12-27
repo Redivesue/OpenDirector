@@ -175,7 +175,7 @@ function sameTextMaterialization(local: CanvasNode, remote: CanvasNode) {
 function sameAssetMedia(local: CanvasNode, remote: CanvasNode) {
   const left = local.data, right = remote.data;
   return Boolean(left.backendAssetId) && left.backendAssetId === right.backendAssetId &&
-    left.mediaRole === right.mediaRole && left.text === right.text;
+    left.src === right.src && left.mediaRole === right.mediaRole && left.text === right.text;
 }
 
 function sameEdges(left: CanvasEdge[], right: CanvasEdge[]) {

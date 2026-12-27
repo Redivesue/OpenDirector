@@ -109,6 +109,10 @@ try {
   assert.equal(await node.locator(".cw-placeholder-upload").count(), 0);
   assert.equal(await page.locator("dialog.cw-conflicts").count(), 0,
     "reloading before the save is acknowledged must not report a conflict with the same asset");
+  const recovered = await (await fetch(`${base}/api/creation/projects/${project.id}`, { headers })).json();
+  assert.equal(recovered.canvasItems.find((entry) => entry.id === nodeId).binding.objectRef.assetId, assetId);
+  assert.equal(recovered.assets.length, snapshot.assets.length);
+  assert.equal(uploads.length, 1, "reloading must not upload the same bytes again");
   assert.deepEqual(errors, []);
 
   await node.click({ button: "right" });

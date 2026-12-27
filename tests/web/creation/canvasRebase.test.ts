@@ -259,6 +259,20 @@ test("Canvas Rebase — an unacknowledged replacement matches the server copy of
 
   const other = rebase({ ...server, backendAssetId: "asset-2", src: "opendirector-asset://proj-1/asset-2" });
   assert.deepEqual(other.conflicts.map(({ groups }) => groups), [["media"]]);
+
+  const bound = { ...server, backendAssetId: "asset-0", src: "opendirector-asset://proj-1/asset-0" };
+  const groupsFor = (mine: Record<string, unknown>, theirs: Record<string, unknown>) => rebaseCanvasDocument(
+    makeDoc([makeNode("n1", {}, bound)]), makeDoc([makeNode("n1", {}, mine)]), makeDoc([makeNode("n1", {}, theirs)]),
+  ).conflicts.map(({ groups }) => groups);
+  const changed = { ...bound, assetState: "missing" };
+  for (const mine of [
+    { ...bound, src: "data:image/png;base64,bmV3" },
+    { ...bound, src: "blob:http://localhost/new" },
+    { ...bound, mediaRole: "generation" },
+    { ...bound, text: "edited" },
+  ]) assert.deepEqual(groupsFor(mine, changed), [["media"]]);
+  assert.deepEqual(groupsFor(media, { ...server, backendAssetId: "asset-2", src: "opendirector-asset://proj-1/asset-2" }), [["media"]]);
+  assert.deepEqual(groupsFor(media, server), []);
 });
 
 test("Canvas Rebase — separately valid moves cannot install a cyclic or orphaned group tree", async () => {
