@@ -159,11 +159,14 @@ function samePastedImage(projectId: string, local: CanvasNode, remote: CanvasNod
   return sameCanvasNode({ ...local, data: { ...local.data, src: source } }, remote);
 }
 
-function sameUploadedMedia(local: CanvasNode, remote: CanvasNode) {
+function sameCreatedNode(local: CanvasNode, remote: CanvasNode) {
   const left = local.data, right = remote.data;
-  if (!right.backendAssetId || (left.backendAssetId ?? right.backendAssetId) !== right.backendAssetId) return false;
-  if (!/^(data|blob):/.test(left.src ?? "")) return false;
-  if (!left.byteSize || left.byteSize !== right.byteSize || left.mediaRole !== right.mediaRole || left.text !== right.text) return false;
+  if ((left.backendAssetId ?? right.backendAssetId) !== right.backendAssetId) return false;
+  if ((left.text ?? "") !== (right.text ?? "")) return false;
+  if (local.type !== "text") {
+    if (!right.backendAssetId || !/^(data|blob):/.test(left.src ?? "")) return false;
+    if (!left.byteSize || left.byteSize !== right.byteSize || left.mediaRole !== right.mediaRole) return false;
+  }
   const mine = comparisonParts(local), theirs = comparisonParts(remote);
   mine.delete("media");
   theirs.delete("media");
@@ -244,7 +247,7 @@ export function rebaseCanvasDocument(base: CanvasDocument, local: CanvasDocument
   for (const id of new Set([...before.keys(), ...mine.keys(), ...theirs.keys()])) {
     const b = before.get(id), l = mine.get(id), r = theirs.get(id);
     if (!b || !l || !r) {
-      if (sameRecoveredNode(l, r) || (!b && l && r && (samePastedImage(remote.id, l, r) || sameUploadedMedia(l, r)))) continue;
+      if (sameRecoveredNode(l, r) || (!b && l && r && (samePastedImage(remote.id, l, r) || sameCreatedNode(l, r)))) continue;
       const changedLinks = b && !sameEdges(connected(base.edges, id), connected(l ? local.edges : remote.edges, id));
       if (revealed.has(id) || (!equal(l, b) && !equal(r, b)) || changedLinks) {
         coupleEdges(id, connected);
