@@ -561,7 +561,7 @@ export class CreationClient {
       if (this.pendingRefresh.get(deferReferenceChecks) === pending) this.pendingRefresh.delete(deferReferenceChecks);
     }
   }
-  private async readSnapshotForVersion() {
+  async readSnapshotForVersion() {
     const snapshot = await storageRequest<ProjectSnapshot>(creationPath(this.id));
     if (!this.snapshot || snapshot.eventCursor > this.snapshot.eventCursor) {
       const previous = this.snapshot && referenceKeys(this.snapshot);

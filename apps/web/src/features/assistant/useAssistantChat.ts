@@ -195,7 +195,9 @@ export function useAssistantChat(
   t: Translate,
   open: boolean,
   readOnly = false,
+  firstEdit?: import("../canvas/workspace/firstEdit.ts").FirstEdit,
 ) {
+  const [unapplied, setUnapplied] = useState("");
   const [savedValue, setValue] = useState<Conversation>(empty);
   const value = useMemo(() => separateApiModelSelection(savedValue, catalog.models), [savedValue, catalog.models]);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
@@ -255,6 +257,7 @@ export function useAssistantChat(
   const uploading = useRef(false);
   const turnId = useRef<string | null>(null);
   const resume = useRef<(turn: string) => Promise<void>>(async () => {});
+  const staged = useRef<{ value: Conversation; accepted: boolean } | null>(null);
   const current = useRef(value);
   current.current = value;
   const syncTaskMode = (task?: LogicalTaskRecord | null) => {
@@ -281,31 +284,41 @@ export function useAssistantChat(
     rememberChat(projectId, next);
     setValue(previous => ({ ...previous, ...patch }));
   };
-  const setContent = (
+  const contentPatch = (
     content: ReferenceContent,
     added: ReferenceAsset[] = [],
   ) => {
-    if (!canWrite.current) return;
     added.forEach((asset) => knownAssets.current.set(asset.id, asset));
     const assets = referenceIds(content).map((id) => {
       const asset = knownAssets.current.get(id);
       if (!asset) throw new Error(t("assistant.error.referenceMissing"));
       return attachment(asset);
     });
-    updateComposer({
+    return {
       draft: contentText(content, false, t),
       draftContent: content,
       skills: content.flatMap(part => part.type === "skill" ? [part.name] : []),
       assets,
-    });
+    };
+  };
+  const setContent = (content: ReferenceContent, added?: ReferenceAsset[]) => {
+    if (canWrite.current) updateComposer(contentPatch(content, added));
+  };
+  const editContent = (content: ReferenceContent, added?: ReferenceAsset[]) => {
+    if (!firstEdit && !staged.current) return setContent(content, added);
+    const patch = contentPatch(content, added);
+    const input = staged.current ??= { value: current.current, accepted: false };
+    input.value = { ...input.value, ...patch };
+    setValue(previous => ({ ...previous, ...patch }));
+    firstEdit?.([], () => { input.accepted = true; });
   };
   const onEnd = useRef(onTurnEnd);
   onEnd.current = onTurnEnd;
 
   useLayoutEffect(() => watchPendingInput(projectId,
-    () => uploading.current || switching.current), [projectId]);
+    () => uploading.current || switching.current || !!staged.current), [projectId]);
   const canWrite = useRef(!readOnly);
-  canWrite.current = !readOnly && !draftConflict;
+  canWrite.current = !readOnly && !draftConflict && !staged.current;
   const refreshConversations = useCallback(async (saveDraft = false) => {
     listController.current?.abort();
     const abort = new AbortController();
@@ -381,6 +394,15 @@ export function useAssistantChat(
       .then(({ conversation: saved, activeTurnId }) => {
         if (cancelled) return;
         const server = restoreConversation(projectId, saved);
+        const input = staged.current;
+        if (input) {
+          staged.current = null;
+          if (mode === "edit" && input.accepted && server.conversationId === input.value.conversationId) {
+            rememberChat(projectId, input.value);
+          } else {
+            setUnapplied(input.value.draft);
+          }
+        }
         current.current = primeChatDraft(projectId, server);
         setValue(current.current);
         setTaskMode(restoredTaskMode(current.current));
@@ -1402,6 +1424,10 @@ export function useAssistantChat(
         modelSelections: { ...previous.modelSelections, [kind]: id } });
     },
     setContent,
+    editContent,
+    staging: !!staged.current,
+    unapplied,
+    setUnapplied,
     stalePlan,
     referenceAssets: [...knownAssets.current.values()],
     loaded,

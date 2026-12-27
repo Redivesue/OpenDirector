@@ -127,6 +127,7 @@ export interface NodeComposerProps {
     token: string;
   } | null;
   promptFocusBlocked?: boolean;
+  preview?: boolean;
   onFocusRequestHandled?: (request: {
     projectId: string;
     nodeId: string;
@@ -226,6 +227,7 @@ export function NodeComposer({
   projectId,
   focusRequest = null,
   promptFocusBlocked = false,
+  preview = false,
   onFocusRequestHandled,
   previewSpace,
   incomingNodes,
@@ -873,12 +875,12 @@ export function NodeComposer({
     );
   };
   useEffect(() => {
-    if (mode !== "video" || !config) return;
+    if (preview || mode !== "video" || !config) return;
     const modes = config.inputRules.videoModes;
     const current = settings.videoMode ?? "reference";
     if (current === "reference" && !modes.includes("reference") && modes.includes("first_frame"))
       updateSettings({ videoMode: "first-last" });
-  }, [config?.id, settings.videoMode, mode]);
+  }, [config?.id, settings.videoMode, mode, preview]);
   const presetHelp = activePreset ? PRESET_HELP[activePreset.value] : undefined;
   const availableRatios = config
     ? backendAspectRatios(settings, config, hasFrame)

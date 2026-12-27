@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { request as apiRequest, json as apiJson } from "../../../backend/api.ts";
 import type { AssistantModelSelection } from "../../../backend/chat.ts";
@@ -9,7 +9,8 @@ import type { SettingsModelKind } from "../../providers/ModelServiceForm";
 import type { ToolSetup } from "../../providers/ToolModelSetup";
 import { CanvasIcon } from "../CanvasIcon";
 import type { GenerationJob } from "../generationHistory.ts";
-import { incomingReferenceNodes } from "../generationReferenceContent.ts";
+import type { GenerationReferenceControls } from "../GenerationReferenceEditor.tsx";
+import { generationEditorPatch, incomingReferenceNodes } from "../generationReferenceContent.ts";
 import { NodeComposer } from "../NodeComposer";
 import type { PromptOptimizationResult } from "../promptOptimization.ts";
 import { TextNodeComposer } from "../TextNodeComposer";
@@ -73,11 +74,11 @@ export function GenerationComposerDock({
   const {
     backendCatalog,
     cancelServiceRuns,
-    command,
+    command: commit,
     composerElement,
     composerExpanded,
     composerIncoming,
-    composerNode,
+    composerNode: selected,
     composerPromptFocusRequest,
     composerRunning,
     doc,
@@ -105,6 +106,9 @@ export function GenerationComposerDock({
     toolRevision,
   } = rt;
 
+  const input = useRef<{ id: string; args: Parameters<GenerationReferenceControls["onChange"]> } | null>(null);
+  const [draft, setDraft] = useState<CanvasNode>();
+  const composerNode = rt.firstEdit && draft && draft.id === selected?.id ? draft : selected;
   if (
     !hasComposer ||
     !composerNode ||
@@ -114,6 +118,36 @@ export function GenerationComposerDock({
   }
 
   const customRenderer = renderKindComposer?.[composerNode.type];
+  const run = () => {
+    if (!rt.firstEdit) return prepareGeneration(composerNode.id);
+    rt.firstEdit([composerNode.id], current => {
+      if (current.composerNode?.id === composerNode.id) void current.prepareGeneration(composerNode.id);
+    });
+  };
+  const command: WorkspaceRuntime["command"] = value => {
+    if (rt.firstEdit) rt.firstEdit([composerNode.id], current => current.command(value));
+    else commit(value);
+  };
+  const controls: GenerationReferenceControls = generationReferenceControls(composerNode);
+  if (rt.firstEdit) {
+    controls.onChange = (...args) => {
+      const [content, , presetEdited] = args;
+      const sources = content.flatMap(part =>
+        part.type === "reference" && part.nodeId && doc.nodes.some(node => node.id === part.nodeId) ? [part.nodeId] : []);
+      if (input.current && input.current.id !== composerNode.id) return;
+      if (!input.current && !rt.firstEdit?.([composerNode.id, ...sources], current => {
+        const target = current.composerNode;
+        if (target?.id === composerNode.id && input.current) current.generationReferenceControls(target).onChange(...input.current.args);
+      }, () => {
+        input.current = null;
+        setDraft(undefined);
+      })) return;
+      input.current = { id: composerNode.id, args };
+      setDraft({ ...composerNode, data: { ...composerNode.data, ...generationEditorPatch(composerNode, content, presetEdited) } });
+    };
+    controls.removeReference = source => rt.firstEdit?.([composerNode.id, source.id],
+      current => current.generationReferenceControls(composerNode).removeReference(source));
+  }
   const hiddenWhileInteracting =
     !composerExpanded &&
     (interacting ||
@@ -163,7 +197,7 @@ export function GenerationComposerDock({
         }
         data-interacting={hiddenWhileInteracting}
         aria-hidden={hiddenWhileInteracting}
-        inert={readOnly || hiddenWhileInteracting}
+        inert={(readOnly && (!rt.firstEdit || !!customRenderer || composerRunning)) || hiddenWhileInteracting}
         onKeyDownCapture={(event) => {
           if (!composerExpanded || event.nativeEvent.isComposing) return;
           if (event.key === "Escape") {
@@ -242,7 +276,7 @@ export function GenerationComposerDock({
             key={`${composerNode.id}:${toolRevision}`}
             node={composerNode}
             incoming={composerIncoming}
-            referenceControls={generationReferenceControls(composerNode)}
+            referenceControls={controls}
             models={backendCatalog.generationModels}
             onCheckModels={backendCatalog.refreshAvailability}
             onUpdate={(patch) =>
@@ -252,7 +286,7 @@ export function GenerationComposerDock({
                 patch: { data: patch },
               })
             }
-            onRun={() => prepareGeneration(composerNode.id)}
+            onRun={run}
             onCancel={() => cancelServiceRuns(composerNode.id)}
             onPickReference={() => {
               setExpandedComposerId(null);
@@ -267,6 +301,7 @@ export function GenerationComposerDock({
             selectedNode={composerNode}
             projectId={doc.id}
             focusRequest={composerPromptFocusRequest}
+            preview={readOnly}
             promptFocusBlocked={readOnly || hiddenWhileInteracting}
             onFocusRequestHandled={(request) =>
               setComposerPromptFocusRequest((current) =>
@@ -315,7 +350,7 @@ export function GenerationComposerDock({
                   })
                 : undefined
             }
-            referenceControls={generationReferenceControls(composerNode)}
+            referenceControls={controls}
             onUpdate={(patch, previewRatio) =>
               command({
                 type: "update-node",
@@ -338,7 +373,7 @@ export function GenerationComposerDock({
                 : undefined
             }
             onDraftHistory={() => setPanel("history")}
-            onRun={() => prepareGeneration(composerNode.id)}
+            onRun={run}
             onCancel={() => {
               cancelServiceRuns(composerNode.id);
             }}
@@ -365,7 +400,7 @@ export function GenerationComposerDock({
               );
             }}
             onOptimizationNotice={(message, error) => notify(message, { error })}
-            onOptimizePrompt={async (data, signal) => {
+            onOptimizePrompt={readOnly ? undefined : async (data, signal) => {
               const current = historyRef.current.present;
               const active = assistantModel.current;
               if (active?.projectId !== current.id || !active.selection)

@@ -7,6 +7,7 @@ export const canvasWorkspace = {
   "canvas.linked.frozenUnavailable": "无法核实原任务的固定输入，已停止提交。",
   "canvas.workspace.preview.mode": "预览模式",
   "canvas.workspace.preview.request": "在此编辑",
+  "canvas.workspace.handoff.changed": "等待期间编辑对象已变化，请核对最新内容后重试。",
   "canvas.workspace.handoff.preparing": "正在保存当前修改，准备交接编辑权…",
   "canvas.workspace.handoff.reason.busy": "另一个窗口正在编辑或操作中，请稍后再试。",
   "canvas.workspace.handoff.reason.conflict": "请先在原窗口处理尚未解决的修改冲突。",

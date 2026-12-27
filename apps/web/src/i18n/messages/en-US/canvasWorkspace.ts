@@ -6,6 +6,7 @@ export const canvasWorkspace = {
   "canvas.linked.frozenUnavailable": "The saved inputs could not be verified. Submission was blocked.",
   "canvas.workspace.preview.mode": "Preview mode",
   "canvas.workspace.preview.request": "Edit in this window",
+  "canvas.workspace.handoff.changed": "The target changed while you were waiting. Check the latest version and try again.",
   "canvas.workspace.handoff.preparing": "Saving your current changes before handing over editing…",
   "canvas.workspace.handoff.reason.busy": "The other window is busy editing or dragging. Try again when it finishes.",
   "canvas.workspace.handoff.reason.conflict": "Resolve the conflicting edits in the original window first.",

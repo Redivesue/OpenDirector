@@ -156,7 +156,93 @@ try {
       return { page: preview, root };
     };
 
+    const checkFirstEdit = async () => {
+      const { id } = await createProject("First edit " + crypto.randomUUID().slice(0, 8));
+      const { page: owner } = await openEditor(base + "/projects/" + id);
+      const itemId = await addTextNode(owner, id);
+      const { page: guest } = await openPreview(owner);
+      const partition = await partitionFor(guest);
+      const path = "/api/creation/projects/" + id;
+      const node = async () => (await read(path)).canvasItems.find(item => item.id === itemId);
+      const draft = async () => (await read(path + "/assistant", partition)).draft;
+      const role = page => page.getByTestId("canvas-workspace").getAttribute("data-edit-mode");
+      const card = page => page.locator(`.react-flow__node[data-id="${itemId}"] .cw-text-display`);
+      const move = async page => {
+        const box = await card(page).boundingBox();
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 140, y + 60, { steps: 14 });
+        await page.mouse.up();
+      };
+      const requests = [];
+      const observe = request => {
+        if (request.method() === "POST" && request.url().includes(path + "/edit-session/first-edit")) requests.push(request);
+      };
+      context.on("request", observe);
+      const { editor } = await assistantEditor(guest);
+      await card(guest).click();
+      await editor.click();
+      assert.deepEqual(await Promise.all([role(owner), role(guest)]), ["edit", "preview"]);
+      assert.equal(requests.length, 0);
+      const hold = async (pattern, trigger) => {
+        const gate = Promise.withResolvers();
+        const started = Promise.withResolvers();
+        await context.route(pattern, async route => {
+          started.resolve();
+          await gate.promise;
+          await route.continue().catch(() => {});
+        }, { times: 1 });
+        await trigger();
+        await Promise.race([started.promise, guest.waitForTimeout(8000).then(() => { throw Error(pattern); })]);
+        return gate.resolve;
+      };
+      const confirm = "**/edit-session/handoffs/*/confirm";
+      const line = locale === "zh-CN" ? "第一句台词" : "The first line";
+      const suffix = locale === "zh-CN" ? "，继续创作。" : ", still typing.";
+      const release = await hold(confirm, () => guest.keyboard.insertText(line));
+      await guest.keyboard.insertText(suffix);
+      assert.equal(await draft(), "");
+      release();
+      await until(draft, text => text === line + suffix, "input during handoff");
+      assert.equal(requests.length, 1);
+      await owner.bringToFront();
+      const start = (await node()).position;
+      const cancel = await hold(confirm, () => move(owner));
+      const cancelled = owner.waitForRequest(request => request.method() === "DELETE" &&
+        request.url().includes("/edit-session/handoffs/"), { timeout: 4000 });
+      await owner.keyboard.press("Escape");
+      await cancelled;
+      await owner.locator(".cw-handoff-status").waitFor({ state: "hidden" });
+      cancel();
+      assert.deepEqual((await node()).position, start);
+      assert.equal(await role(guest), "edit");
+      const resume = await hold(confirm, () => move(owner));
+      assert.deepEqual((await node()).position, start);
+      resume();
+      const moved = await until(node, item => item.position.x > start.x && item.position.y > start.y, "delayed drop");
+      await guest.bringToFront();
+      const proceed = await hold("**/edit-session/first-edit", () => renameNode(guest, "Handoff node", "Stale rename"));
+      await renameNode(owner, "Handoff node", "Owner edit");
+      await until(node, item => item.title === "Owner edit", "owner write");
+      proceed();
+      await until(() => role(guest), mode => mode === "edit", "ownership after conflict");
+      const changed = locale === "zh-CN" ? "等待期间编辑对象已变化" : "The target changed while you were waiting";
+      await guest.getByText(changed).first().waitFor();
+      await guest.reload();
+      await guest.locator(".cw-node-title").filter({ hasText: "Owner edit" }).waitFor();
+      assert.deepEqual((await node()).position, moved.position);
+      assert.equal((await node()).title, "Owner edit");
+      assert.equal(await draft(), line + suffix);
+      assert.equal(requests.length, 4);
+      context.off("request", observe);
+      await guest.close();
+      await owner.close();
+      console.log("PASS", locale, "first edit, input, cancel, delayed drag, stale target and reload");
+    };
+
     try {
+      await checkFirstEdit();
       const first = await createProject(`Handoff save ${locale} ${crypto.randomUUID().slice(0, 8)}`);
       let { page: a, editor: editorA } = await openEditor(`${base}/projects/${first.id}`);
       const partition = await partitionFor(a);
