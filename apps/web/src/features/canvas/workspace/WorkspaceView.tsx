@@ -2056,6 +2056,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           onRun={() => void timelineOutput.run(single, () => persist(doc, false))} />
       )}
       <GenerationComposerDock
+        key={doc.id}
         rt={rt}
         readOnly={readOnly}
         currentDraft={currentDraft}

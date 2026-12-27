@@ -235,10 +235,39 @@ try {
       assert.equal((await node()).title, "Owner edit");
       assert.equal(await draft(), line + suffix);
       assert.equal(requests.length, 4);
+
+      await guest.locator(".cw-node-title").filter({ hasText: "Owner edit" }).dblclick();
+      await guest.locator(".cw-node-title-input").fill("Still editing");
+      await owner.bringToFront();
+      await card(owner).click();
+      const prompt = owner.locator(".cw-composer-dock [contenteditable=true]").first();
+      await prompt.click();
+      const reject = await hold("**/edit-session/first-edit", () => owner.keyboard.insertText(line));
+      await owner.keyboard.insertText(suffix);
+      reject();
+      const recovery = owner.getByRole("dialog", { name: locale === "zh-CN" ? "提示词未保存" : "Prompt not saved" });
+      await recovery.waitFor();
+      assert.equal(await recovery.locator("textarea").inputValue(), line + suffix);
+      assert.equal(await role(owner), "preview");
+      assert.equal((await read(path)).generationSpecs[0].prompt, "");
+      await recovery.getByRole("button").click();
+      await recovery.waitFor({ state: "hidden" });
+      await guest.locator(".cw-node-title-input").press("Escape");
+      await owner.getByTestId("canvas-workspace").focus();
+      await owner.keyboard.press("Escape");
+      await owner.locator(".react-flow__node.selected").waitFor({ state: "hidden" });
+      const undo = await hold("**/edit-session/first-edit", () => owner.keyboard.press("ControlOrMeta+z"));
+      await renameNode(guest, "Owner edit", "Keep this edit");
+      await until(node, item => item.title === "Keep this edit", "newer edit");
+      undo();
+      await owner.getByText(changed).first().waitFor();
+      await owner.reload();
+      await owner.locator(".cw-node-title").filter({ hasText: "Keep this edit" }).waitFor();
+      assert.equal((await node()).title, "Keep this edit");
       context.off("request", observe);
       await guest.close();
       await owner.close();
-      console.log("PASS", locale, "first edit, input, cancel, delayed drag, stale target and reload");
+      console.log("PASS", locale, "first edit, input, cancel, delayed drag, prompt recovery, stale rename and undo, reload");
     };
 
     try {

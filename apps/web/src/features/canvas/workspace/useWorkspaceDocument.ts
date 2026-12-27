@@ -304,9 +304,10 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     await saveAndPublishCanvas(rt, next, () => command(value), failureMessage, false);
   };
 
-  const replayHistory = (forward = false) => {
+  const replayHistory = (forward = false, expectedCursor?: number) => {
     if (editingBlocked()) return;
     if (historyReplayQueue.current) {
+      if (expectedCursor !== undefined) return notify(t("canvas.workspace.handoff.changed"));
       historyReplayQueue.current.push(forward);
       return;
     }
@@ -315,11 +316,12 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
     setHistoryReplaying(true);
     const projectId = historyRef.current.present.id;
     void (async () => {
-      if (!(await persist(historyRef.current.present, false))) return;
+      if (expectedCursor === undefined && !(await persist(historyRef.current.present, false))) return;
       for (const redo of requests) {
         if (switchPending.current || historyRef.current.present.id !== projectId)
           return;
-        await creationClient(projectId).undo(redo);
+        await creationClient(projectId).undo(redo, expectedCursor);
+        expectedCursor = undefined;
       }
     })()
       .catch((error) => notify(errorMessage(error)))

@@ -10,7 +10,7 @@ import type { ToolSetup } from "../../providers/ToolModelSetup";
 import { CanvasIcon } from "../CanvasIcon";
 import type { GenerationJob } from "../generationHistory.ts";
 import type { GenerationReferenceControls } from "../GenerationReferenceEditor.tsx";
-import { generationEditorPatch, incomingReferenceNodes } from "../generationReferenceContent.ts";
+import { generationContentPatch, generationEditorPatch, incomingReferenceNodes } from "../generationReferenceContent.ts";
 import { NodeComposer } from "../NodeComposer";
 import type { PromptOptimizationResult } from "../promptOptimization.ts";
 import { TextNodeComposer } from "../TextNodeComposer";
@@ -108,13 +108,28 @@ export function GenerationComposerDock({
 
   const input = useRef<{ id: string; args: Parameters<GenerationReferenceControls["onChange"]> } | null>(null);
   const [draft, setDraft] = useState<CanvasNode>();
+  const [unapplied, setUnapplied] = useState("");
+  const recovery = unapplied && (
+    <dialog className="cw-project-dialog" aria-labelledby="unapplied-prompt"
+      ref={dialog => { if (dialog && !dialog.open) dialog.showModal(); }}
+      onClose={() => setUnapplied("")}>
+      <h2 id="unapplied-prompt">{t("canvas.workspace.handoff.promptNotSaved")}</h2>
+      <label>
+        {t("canvas.workspace.handoff.copyPrompt")}
+        <textarea readOnly rows={5} value={unapplied} onFocus={event => event.target.select()} />
+      </label>
+      <form method="dialog" className="cw-project-dialog-actions">
+        <button type="submit">{t("common.close")}</button>
+      </form>
+    </dialog>
+  );
   const composerNode = rt.firstEdit && draft && draft.id === selected?.id ? draft : selected;
   if (
     !hasComposer ||
     !composerNode ||
     !supportsGenerationComposer(composerNode.type, extraComposerKinds)
   ) {
-    return null;
+    return recovery;
   }
 
   const customRenderer = renderKindComposer?.[composerNode.type];
@@ -137,8 +152,11 @@ export function GenerationComposerDock({
       if (input.current && input.current.id !== composerNode.id) return;
       if (!input.current && !rt.firstEdit?.([composerNode.id, ...sources], current => {
         const target = current.composerNode;
-        if (target?.id === composerNode.id && input.current) current.generationReferenceControls(target).onChange(...input.current.args);
+        if (target?.id !== composerNode.id || !input.current) return;
+        current.generationReferenceControls(target).onChange(...input.current.args);
+        input.current = null;
       }, () => {
+        if (input.current) setUnapplied(generationContentPatch(input.current.args[0]).prompt);
         input.current = null;
         setDraft(undefined);
       })) return;
@@ -157,6 +175,7 @@ export function GenerationComposerDock({
 
   return (
     <>
+      {recovery}
       {composerExpanded && (
         <div
           className="cw-composer-backdrop"

@@ -302,6 +302,32 @@ test("creationClient — empty", async () => {
   }
 });
 
+test("history after a handoff rejects a newer target before its event arrives", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const redo of [false, true]) {
+      const prior = empty();
+      const client = new CreationClient(prior.project.id);
+      client.install(prior);
+      let latest = prior;
+      const sent: string[] = [];
+      globalThis.fetch = async (url) => {
+        if (String(url).endsWith("/history")) {
+          latest = { ...prior, eventCursor: prior.eventCursor + 1 };
+          return Response.json([{ commandId: crypto.randomUUID(), state: redo ? "undone" : "applied" }]);
+        }
+        if (String(url).endsWith("/commands")) sent.push(String(url));
+        return Response.json(latest);
+      };
+      await assert.rejects(client.undo(redo, prior.eventCursor));
+      assert.deepEqual(sent, []);
+      assert.equal(client.snapshot.eventCursor, prior.eventCursor + 1);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("creationClient — rapid undo gestures choose consecutive targets and fresh revisions in the command queue", async () => {
   // rapid undo gestures choose consecutive targets and fresh revisions in the command queue
   {

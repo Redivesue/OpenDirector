@@ -1,6 +1,7 @@
 import { type Connection, type Edge, type NodeChange, type OnConnectEnd } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { creationClient } from "../../../backend/creationClient.ts";
+import { workspaceProjection } from "../../../backend/workspace.ts";
 import { errorMessage } from "../../../backend/api.ts";
 
 import { CanvasContextMenu } from "../CanvasContextMenu";
@@ -1017,13 +1018,14 @@ export function useWorkspaceInteraction(
     else if (action.type === "import") { if (!readOnly) openFilePicker(); }
     else {
       const ids = [...selectedRef.current];
+      const cursor = firstEdit && action.type === "history" ? workspaceProjection(doc.id).basis?.eventCursor : undefined;
       const apply = (current: WorkspaceRuntime) => {
         switch (action.type) {
           case "edit-text":
             if (single?.type === "text" && (!single.data.backendAssetId || single.data.assetState === "ready"))
               current.setTextEditingId(single.id);
             break;
-          case "history": current.replayHistory(action.forward); break;
+          case "history": current.replayHistory(action.forward, cursor); break;
           case "duplicate": current.duplicate(); break;
           case "group": if (action.ungroup) current.ungroup(); else current.group(); break;
           case "delete": current.removeSelected(); break;
@@ -1036,11 +1038,10 @@ export function useWorkspaceInteraction(
       if (event.repeat || ids.some(id => lockedIds.has(id))) return;
       if (!ids.length && !selectedEdges.length && action.type !== "add-text" && action.type !== "history") return;
       const targets = doc.edges.filter(edge => selectedEdges.includes(edge.id)).flatMap(edge => [edge.source, edge.target]);
-      const cursor = creationClient(doc.id).snapshot.eventCursor;
       firstEdit([...ids, ...targets], current => {
         if (current.selectedRef.current.join() !== ids.join() || current.selectedEdges.join() !== selectedEdges.join() ||
             current.editing || current.switching) return;
-        if (action.type === "history" && creationClient(doc.id).snapshot.eventCursor !== cursor) {
+        if (action.type === "history" && (cursor === undefined || client.snapshot.eventCursor !== cursor)) {
           notify(t("canvas.workspace.handoff.changed"));
           return;
         }
