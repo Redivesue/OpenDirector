@@ -496,8 +496,8 @@ ENGLISH_BY_CODE = {
     "plan_confirmation_required": "Check the current plan status and complete any required confirmation before continuing.",
     "plan_step_reexecution_required": "This revision may repeat a write. Confirm which executed steps to keep or run again before revising the plan.",
     "plan_step_kind_mismatch": "Only inspection steps can record an inspection result.",
-    "continuation_status_unknown": "Verify the status of the previous operation before running a revised plan.",
-    "continuation_resume_failed": "The assistant could not start the continuation. Retry using the saved answer.",
+    "continuation_status_unknown": "The last result is unconfirmed. Check it before running an updated plan.",
+    "continuation_resume_failed": "The assistant could not continue. Retry using the saved answer.",
     "plan_execution_already_claimed": "Plan execution has already been accepted. Check the original execution segment.",
     "plan_execution_start_failed": "The assistant could not start plan execution. Retry by confirming the plan again.",
     "continuation_plan_missing": "The assistant did not save an updated plan. Retry using the saved answer.",
@@ -733,9 +733,9 @@ def localized_error(
 
 
 DECISION_ERRORS = {
-    "continuation_resume_failed": "接续启动失败，请使用已保存的答案重试。",
+    "continuation_resume_failed": "未能继续，请使用已保存的答案重试。",
     "plan_execution_start_failed": "计划执行启动失败，请重新确认计划后重试。",
-    "continuation_status_unknown": "请先核对上次操作的状态，再继续执行。",
+    "continuation_status_unknown": "上次结果待确认，请先核对，再继续执行。",
     "continuation_plan_missing": "助手未保存新版计划，请使用已保存的答案重试。",
 }
 

@@ -279,8 +279,8 @@ test("summary shows saved answer sources and limits continuation actions to retr
     status: "resume_failed",
     errorCode: "continuation_plan_missing",
   });
-  assert.ok(failure.includes("Retry continuation"));
-  assert.ok(failure.includes("The revised plan did not arrive"));
+  assert.ok(failure.includes("Try again"));
+  assert.ok(failure.includes("The updated plan did not arrive"));
   for (const status of [
     "completed",
     "invalidated",
@@ -327,8 +327,8 @@ test("only the current executable revision offers confirmation", () => {
     createElement(PlanConfirmationCard, { task: { ...planTask, ...overrides }, onConfirm: () => {}, onAdjust: async () => {} }),
   );
   for (const [locale, waiting, review, verify] of [
-    ["zh-CN", "待确认执行", "仅供审阅", "执行状态待核对"],
-    ["en-US", "Waiting for confirmation", "For review only", "Execution status needs verification"],
+    ["zh-CN", "待确认", "仅供审阅", "上次结果待确认"],
+    ["en-US", "Waiting for confirmation", "For review only", "Last result unconfirmed"],
   ] as const) {
     setActiveLocale(locale);
     const executable = render({ pendingWrites: [] });
@@ -352,8 +352,8 @@ test("plan previews expose every step status as localized text without action co
   const steps = statuses.map(status => ({ id: status, content: "Scene", status }));
   const task = { ...planTask, plan: { ...planTask.plan, steps } };
   for (const [locale, labels] of [
-    ["zh-CN", ["待执行", "执行中", "已完成", "失败"]],
-    ["en-US", ["Pending", "In progress", "Completed", "Failed"]],
+    ["zh-CN", ["待执行", "进行中", "已完成", "失败"]],
+    ["en-US", ["Pending", "Running", "Completed", "Failed"]],
   ] as const) {
     setActiveLocale(locale);
     const html = renderToStaticMarkup(createElement(PlanConfirmationCard, { task }));
