@@ -196,7 +196,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
         if (signal.aborted || !active() || getEditingState(doc.id)?.mode !== "preview") return;
         const state = await takeEditingOwnership(doc.id, signal);
         if (!active() || state.mode !== "edit") return;
-        const fresh = ids.length ? await client.readSnapshotForVersion() : undefined;
+        if (ids.length) await client.readSnapshotForVersion();
         const confirmed = await readEditingState(doc.id, { signal: AbortSignal.timeout(5000) });
         if (!active()) return;
         flushSync(() => {
@@ -204,7 +204,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
           installEditingState(doc.id, confirmed);
         });
         if (signal.aborted || !active() || getEditingState(doc.id)?.mode !== "edit" || isHandoffLocked(doc.id)) return;
-        if (fresh && editVersions(fresh, ids) !== versions) {
+        if (ids.length && editVersions(client.snapshot, ids) !== versions) {
           current.current.notify(rt.t("canvas.workspace.handoff.changed"), { error: true });
           return;
         }

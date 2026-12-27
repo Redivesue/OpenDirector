@@ -1240,7 +1240,7 @@ export function AssistantPanel({
             ref={editor}
             placeholder={composerPlaceholder}
             onSlashChange={answerScope ? undefined : setSlashQuery}
-            skillsEnabled={!locked && !answerScope && currentRuntime?.supportsSkills !== false}
+            skillsEnabled={!readOnly && !answerScope && currentRuntime?.supportsSkills !== false}
             scope={answerScope ?? documentId}
             value={answerScope ? (answerText ? [{ type: "text", text: answerText }] : []) : content}
             assets={chat.referenceAssets}
