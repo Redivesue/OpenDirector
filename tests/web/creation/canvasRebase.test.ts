@@ -241,6 +241,26 @@ test("Canvas Rebase — rebaseCanvasDocument flags same-group conflicts and reso
   }
 });
 
+test("Canvas Rebase — an unacknowledged replacement matches the server copy of the same asset", () => {
+  const placeholder = makeNode("n1", {}, { mediaRole: "generation" });
+  const media = {
+    backendAssetId: "asset-1", src: "opendirector-asset://proj-1/asset-1", mediaRole: "asset",
+    assetState: "ready", byteSize: 122, mimeType: "image/png", media: { width: 64, height: 64 },
+  };
+  const server = {
+    ...media, media: { ...media.media, durationSeconds: undefined }, generationProvenance: { source: "upload" },
+  };
+  const rebase = (remote: Record<string, unknown>) => rebaseCanvasDocument(
+    makeDoc([placeholder]), makeDoc([makeNode("n1", {}, media)]), makeDoc([makeNode("n1", {}, remote)]));
+
+  const same = rebase(server);
+  assert.deepEqual(same.conflicts, []);
+  assert.deepEqual(same.merged.nodes[0]!.data.generationProvenance, { source: "upload" });
+
+  const other = rebase({ ...server, backendAssetId: "asset-2", src: "opendirector-asset://proj-1/asset-2" });
+  assert.deepEqual(other.conflicts.map(({ groups }) => groups), [["media"]]);
+});
+
 test("Canvas Rebase — separately valid moves cannot install a cyclic or orphaned group tree", async () => {
   // separately valid moves cannot install a cyclic or orphaned group tree
   {

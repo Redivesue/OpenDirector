@@ -65,6 +65,15 @@ try {
   page.on("request", (request) => {
     if (request.method() === "PUT" && request.url().includes("/uploads/")) uploads.push(request.url());
   });
+  let acknowledge;
+  const reloaded = new Promise((resolve) => { acknowledge = resolve; });
+  const commands = `**/api/creation/projects/${project.id}/commands`;
+  await page.route(commands, async (route) => {
+    const response = await route.fetch();
+    const state = await (await fetch(`${base}/api/creation/projects/${project.id}`, { headers })).json();
+    if (state.canvasItems.find((entry) => entry.id === nodeId)?.binding?.role === "material") await reloaded;
+    await route.fulfill({ response }).catch(() => {});
+  });
   const chooser = page.waitForEvent("filechooser");
   await node.getByRole("button", { name: /Upload image/i }).click();
   await (await chooser).setFiles(picture);
@@ -86,7 +95,9 @@ try {
   assert.ok(asset, "the replaced media must be registered as an asset");
   assert.equal(asset.name, picture.name);
 
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
+  acknowledge();
+  await page.unroute(commands);
   await page.waitForFunction(() => {
     const workspace = document.querySelector(".cw-workspace");
     return workspace?.getAttribute("aria-busy") === "false" && !workspace.inert;
@@ -96,6 +107,8 @@ try {
     return Boolean(image && image.complete && image.naturalWidth > 0);
   }, nodeId, { timeout: 20000 });
   assert.equal(await node.locator(".cw-placeholder-upload").count(), 0);
+  assert.equal(await page.locator("dialog.cw-conflicts").count(), 0,
+    "reloading before the save is acknowledged must not report a conflict with the same asset");
   assert.deepEqual(errors, []);
 
   await node.click({ button: "right" });
