@@ -7,6 +7,7 @@ import { readWorkspaceMode, saveWorkspaceMode, type WorkspaceMode } from "../wor
 import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
 import { useNodeVersionCounts } from "../NodeVersionHistory";
 
+import { getEditingState } from "../../../backend/editSession.ts";
 import { CreationEditorSession } from "../../../backend/creationEditorSession";
 import { MediaPublication } from "../../../backend/mediaPublication";
 import { useBackendModels } from "../../../backend/models.ts";
@@ -131,7 +132,8 @@ export function useWorkspaceRuntime(enterCanvas: boolean, fromIdea: boolean): Wo
       runtime.setMenu(null);
       setWorkspaceMode(mode);
     }
-    if (mode === "canvas" && !options?.preserveModelSetup && needsFirstCanvasSetup()) dismissModelSetup("canvas");
+    if (mode === "canvas" && !options?.preserveModelSetup && needsFirstCanvasSetup() &&
+        getEditingState(doc.id)?.mode === "edit") dismissModelSetup("canvas");
     const saved = saveWorkspaceMode(mode);
     if (!saved && !preferenceWarningShown.current) {
       preferenceWarningShown.current = true;

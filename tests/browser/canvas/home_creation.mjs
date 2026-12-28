@@ -10,7 +10,8 @@ async function read(path) {
 }
 assert.equal((await read("creation-test-health")).isolated, true);
 const browser = await launchBrowser();
-const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+const page = await context.newPage();
 const failures = [];
 const creates = [];
 const opens = [];
@@ -60,7 +61,7 @@ async function checkHover() {
   }
 }
 
-async function checkAdmission(button, text) {
+async function checkAdmission(button, text, carry = false) {
   await page.evaluate(() => {
     localStorage.setItem("opendirector.modelSetup.v1", "chat-ready");
     localStorage.setItem("opendirector.workspaceMode.v1", "agent");
@@ -75,6 +76,7 @@ async function checkAdmission(button, text) {
   await page.route(catalog, languageOnly);
   await input.fill(brief);
   const prior = creates.length;
+  if (carry) await home.locator(".od-home-modes button").last().click();
   await button.click();
   const notice = page.locator("#settings-dialog .cw-settings-notice").filter({ hasText: "首次进入画布" });
   const back = notice.getByRole("button", { name: "回到对话" });
@@ -85,6 +87,7 @@ async function checkAdmission(button, text) {
   assert.equal(await page.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1")), "chat-ready");
   await composer.waitFor();
   if (text) await composer.filter({ hasText: text }).waitFor();
+  if (carry) await checkReadOnlyResume(creates.at(-1));
   await page.getByTestId("workspace-mode-canvas").click();
   await back.click();
   await page.unroute(catalog, languageOnly);
@@ -95,6 +98,106 @@ async function checkAdmission(button, text) {
   await page.locator(".cw-home").click();
   await input.waitFor();
   assert.equal(await input.inputValue(), text ? "" : brief);
+}
+
+async function waitForProject(path, matches) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const project = await read(path);
+    if (matches(project)) return project;
+    await page.waitForTimeout(100);
+  }
+  throw new Error("Timed out waiting for persisted project state at " + path);
+}
+
+async function checkReference(path, item, text) {
+  const asset = item.binding.role === "generation" ? item.binding.materialOverride : item.binding.objectRef;
+  assert.equal(asset.kind, "text");
+  const verify = async () => {
+    const status = await read(path + "/canvas/" + item.id + "/status");
+    assert.deepEqual(status.referenceSources.pinned.source, asset);
+    assert.equal(await read(path + "/assets/" + asset.assetId + "/text"), text);
+    const { snapshot, edges } = await read(path + "/canvas");
+    const ref = snapshot.references.find(r => r.active && r.source.id === item.id);
+    assert.ok(ref, "Expected a persisted reference to the text node");
+    assert.equal(ref.binding, "follow_current");
+    assert.ok(snapshot.generationSpecs.find(s => s.id === ref.targetSpecId)
+      .promptContent.some(part => part.referenceId === ref.id));
+    assert.equal(edges.find(edge => edge.referenceId === ref.id)?.state, "pending");
+  };
+  await page.locator('.cw-rail [data-node-kind="image"]').click();
+  const prompt = page.getByRole("textbox", { name: "生成提示词", exact: true });
+  await prompt.fill("根据脚本绘制开场画面 @");
+  const picker = page.getByRole("dialog", { name: "引用项目资产" });
+  await picker.getByRole("option").first().click();
+  const token = prompt.locator("[data-reference]");
+  assert.equal(JSON.parse(await token.getAttribute("data-reference")).nodeId, item.id);
+  await waitForProject(path, project => project.references.some(r => r.active && r.source.id === item.id));
+  await verify();
+  await page.reload();
+  await page.locator(".react-flow__node-image").click();
+  assert.equal(JSON.parse(await token.getAttribute("data-reference")).nodeId, item.id);
+  await verify();
+}
+
+async function checkTextWriteRecovery() {
+  const writes = [];
+  const intercept = async route => {
+    const command = route.request().postDataJSON();
+    if (command.type !== "asset.writeText") return route.continue();
+    writes.push(command.commandId);
+    if (writes.length > 1) return route.continue();
+    const response = await route.fetch();
+    assert.ok(response.ok());
+    await route.fulfill({ status: 503, json: { detail: "Lost response" } });
+  };
+  await page.route("**/commands", intercept);
+  await page.route("**/receipts/*", route => route.fulfill({ status: 503, json: {} }));
+  await home.locator(".od-home-modes button").last().click();
+  await input.fill(brief);
+  await create.click();
+  await home.getByRole("alert").waitFor();
+  const id = creates.at(-1);
+  const path = projects + "/" + id;
+  const partial = await read(path);
+  assert.equal(partial.assets.length, 1);
+  assert.equal(partial.canvasItems.length, 0);
+  await page.unroute("**/receipts/*");
+  await page.reload();
+  await home.getByRole("button", { name: "重试" }).click();
+  await page.waitForURL(base + "/projects/" + id);
+  await page.locator(".cw-text-display").filter({ hasText: brief }).waitFor();
+  await page.unroute("**/commands", intercept);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0], writes[1]);
+  const saved = await read(path);
+  assert.equal(saved.assets.length, 1);
+  assert.equal(saved.canvasItems.length, 1);
+  assert.equal(saved.canvasItems[0].binding.objectRef.assetId, partial.assets[0].id);
+  await checkReference(path, saved.canvasItems[0], brief);
+  await page.locator(".cw-home").click();
+  await input.waitFor();
+}
+
+async function checkReadOnlyResume(id) {
+  const preview = await context.newPage();
+  try {
+    await preview.goto(base + "/?home");
+    await preview.locator(".od-home-side .od-home-canvases").click();
+    await preview.locator('.od-home-project[data-project-id="' + id + '"]').click();
+    const canvas = preview.locator('[data-edit-mode="preview"][data-workspace-mode="canvas"]');
+    await canvas.waitFor();
+    await canvas.locator(".cw-text-display").filter({ hasText: brief }).waitFor();
+    const progress = () => preview.evaluate(() => localStorage.getItem("opendirector.modelSetup.v1"));
+    assert.equal(await progress(), "chat-ready");
+    await preview.getByTestId("workspace-mode-agent").click();
+    await preview.locator('[data-workspace-mode="agent"]').waitFor();
+    await preview.getByTestId("workspace-mode-canvas").click();
+    await canvas.waitFor();
+    assert.equal(await progress(), "chat-ready");
+  } finally {
+    await preview.close();
+  }
 }
 
 async function checkCanvasEntry() {
@@ -139,7 +242,7 @@ async function checkCanvasEntry() {
   const saved = await read(path);
   assert.equal(saved.canvasItems.length, 1);
   const [item] = saved.canvasItems;
-  assert.equal(item.binding.manualText, text);
+  assert.equal(item.binding.role, "material");
   await page.reload();
   await home.getByRole("button", { name: "带入新画布" }).waitFor();
   await input.fill("换成冬日场景");
@@ -196,6 +299,7 @@ async function checkCanvasEntry() {
   await node.filter({ hasText: brief }).waitFor();
   assert.deepEqual((await read(path)).canvasItems[0].position, moved.position);
   assert.equal(creates.length, before + 2);
+  await checkReference(path, moved, text);
   await page.locator(".cw-home").click();
   await input.waitFor();
   await modes.last().click();
@@ -203,7 +307,15 @@ async function checkCanvasEntry() {
   await home.getByRole("button", { name: "新建空白画布", exact: true }).click();
   await page.locator('[data-workspace-mode="canvas"][data-edit-mode="edit"]').waitFor();
   assert.equal(creates.length, before + 3);
-  assert.equal((await read(projects + "/" + creates.at(-1))).canvasItems.length, 0);
+  const ordinaryPath = projects + "/" + creates.at(-1);
+  assert.equal((await read(ordinaryPath)).canvasItems.length, 0);
+  await page.locator('.cw-rail [data-node-kind="text"]').click();
+  await page.locator(".cw-text-display").dblclick();
+  await editor.fill(text);
+  await editor.press("Escape");
+  const ordinary = await waitForProject(ordinaryPath, project => project.assets.length && project.canvasItems.some(item =>
+    item.binding.role === "material" || item.binding.materialOverride));
+  await checkReference(ordinaryPath, ordinary.canvasItems[0], text);
   await page.locator(".cw-home").click();
   await input.waitFor();
 }
@@ -359,11 +471,20 @@ try {
   await page.locator(".cw-home").click();
   await input.waitFor();
   await checkCanvasEntry();
+  await home.locator(".od-home-modes button").last().click();
+  await input.fill(brief);
+  await create.click();
+  await page.locator(".cw-text-display").filter({ hasText: brief }).waitFor();
+  const freshPath = projects + "/" + creates.at(-1);
+  await checkReference(freshPath, (await read(freshPath)).canvasItems[0], brief);
+  await page.locator(".cw-home").click();
+  await checkTextWriteRecovery();
   await checkLayout();
   await checkLostResponse("create");
   await checkLostResponse("draft");
   await checkLostResponse("conflict");
   await checkAdmission(create, brief);
+  await checkAdmission(create, brief, true);
   await checkAdmission(blank, "");
   await create.click();
   await composer.waitFor();

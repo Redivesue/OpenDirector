@@ -1241,15 +1241,19 @@ export class CreationProjection {
     return this.readBaseline();
   }
 
-  async startWithText(id: string, text: string) {
+  async startWithText(entry: { id: string; title: string; writeId: string }, text: string) {
     if (!this.client.snapshot.canvasItems.length) {
       const node = createNode("text");
+      const asset = await this.client.writeText(entry.title, text, undefined, entry.writeId);
+      if (await this.client.textContent(asset.assetId) !== text)
+        throw new Error(tNow("home.canvasConflict"));
       await this.client.command("canvas.show", { item: {
-        id, projectId: this.client.id, kind: "text", title: node.data.title,
+        id: entry.id, projectId: this.client.id, kind: "text", title: entry.title,
         position: node.position, width: node.width, height: node.height,
-        binding: { role: "empty", manualText: text },
-      } });
+        binding: { role: "material", objectRef: asset },
+      } }, [], undefined, entry.id);
     }
+    await this.client.whenTextsReady();
     return this.readBaseline();
   }
 

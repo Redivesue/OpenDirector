@@ -1249,7 +1249,7 @@ export class CreationClient {
     }
     return pending;
   }
-  async writeText(name: string, text: string, previous?: AssetRef) {
+  async writeText(name: string, text: string, previous?: AssetRef, commandId?: string) {
     const receipt = await this.command(
       "asset.writeText",
       {
@@ -1265,6 +1265,8 @@ export class CreationClient {
             ),
           ]
         : [],
+      undefined,
+      commandId,
     );
     return assetReference(
       this.snapshot.assets.find((a) =>

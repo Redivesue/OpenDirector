@@ -11,11 +11,12 @@ import {
 import { tNow } from "../../i18n/messages";
 import { useT, type Translate } from "../../i18n/I18nProvider";
 import { projectDisplayName } from "../canvas/projectDisplayName";
+import { needsFirstCanvasSetup } from "../providers/ModelSetup";
 import HomePage from "./HomePage";
 
 type Creation = "idea" | "blank" | "text";
 export type HomeEntry = Creation | "existing" | "resume";
-type Action = { kind: HomeEntry; id: string; nodeId?: string };
+type Action = { kind: HomeEntry; id: string; node?: { id: string; title: string; writeId: string } };
 
 function isCreation(kind: HomeEntry): kind is Creation {
   return kind !== "existing" && kind !== "resume";
@@ -31,7 +32,8 @@ function pendingCreation(): Action | null {
   const action = window.history.state?.homeCreation;
   if (typeof action?.id !== "string") return null;
   if (action.kind === "idea" || action.kind === "blank") return action;
-  if (action.kind === "text" && typeof action.nodeId === "string") return action;
+  if (action.kind === "text" && typeof action.node?.id === "string" &&
+      typeof action.node.title === "string" && typeof action.node.writeId === "string") return action;
   return null;
 }
 
@@ -56,15 +58,17 @@ async function openFromHome(action: Action, idea: string, t: Translate) {
       await createWorkspaceProject(defaultName(index), id, index);
     }
   }
-  const document = await openWorkspaceProject({ id });
+  let document = await openWorkspaceProject({ id });
   if (kind !== "idea" && kind !== "text") return document;
   try {
     if (kind === "text") {
-      if (!action.nodeId || getEditingState(id)?.mode !== "edit") throw new Error(t("home.canvasConflict"));
-      const saved = await workspaceProjection(id).startWithText(action.nodeId, idea);
-      const node = saved.nodes.find(item => item.id === action.nodeId);
-      if (node?.type !== "text" || node.data.text !== idea) throw new Error(t("home.canvasConflict"));
-      return saved;
+      const entry = action.node;
+      if (!entry || getEditingState(id)?.mode !== "edit") throw new Error(t("home.canvasConflict"));
+      document = await workspaceProjection(id).startWithText(entry, idea);
+      const node = document.nodes.find(item => item.id === entry.id);
+      if (node?.type !== "text" || !node.data.backendAssetId || node.data.text !== idea)
+        throw new Error(t("home.canvasConflict"));
+      if (!needsFirstCanvasSetup()) return document;
     }
     if (getEditingState(id)?.mode !== "edit") throw new Error(t("home.draftConflict"));
     const { conversation: stored, activeTurnId } = await conversation(id);
@@ -118,7 +122,9 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
     setBusy(true);
     setError("");
     const action: Action = { kind, id };
-    if (kind === "text") action.nodeId = pending?.id === id ? pending.nodeId : crypto.randomUUID();
+    if (kind === "text") action.node = pending?.id === id ? pending.node : {
+      id: crypto.randomUUID(), title: t("canvasNodes.kind.text"), writeId: crypto.randomUUID(),
+    };
     setPending(action);
     try {
       if (isCreation(kind)) {
