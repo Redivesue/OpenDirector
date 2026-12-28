@@ -408,7 +408,11 @@ try {
         await page.keyboard.press("Escape");
         await cancelled;
         await page.locator(".cw-handoff-status").waitFor({ state: "hidden" });
+        const peer = page === guest ? owner : guest;
+        const confirmed = peer.waitForResponse(confirm);
         releaseRequest();
+        await confirmed;
+        await peer.locator(".cw-handoff-status").waitFor({ state: "hidden" });
       };
       const other = await hold(confirm, () => move(guest));
       await editor.click();
