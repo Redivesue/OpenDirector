@@ -43,7 +43,7 @@ import {
 } from "../../backend/chat";
 import {
   chatDraftConflictMessage, chatDraftMemoryOnly, conflictingChatDraft, draftOf, flushChatDraft, markDraftSubmitted, primeChatDraft,
-  rememberChat, resolveChatDraft,
+  readUnappliedChat, rememberChat, resolveChatDraft, saveUnappliedChat,
 } from "../../backend/chatDrafts";
 import { getActiveLocale } from "../../i18n/messages.ts";
 import type { BackendModels } from "../../backend/models";
@@ -197,7 +197,11 @@ export function useAssistantChat(
   readOnly = false,
   firstEdit?: import("../canvas/workspace/firstEdit.ts").FirstEdit,
 ) {
-  const [unapplied, setUnapplied] = useState("");
+  const [unapplied, setUnapplied] = useState(() => readUnappliedChat(projectId));
+  const recover = useCallback((text: string) => {
+    saveUnappliedChat(projectId, text);
+    setUnapplied(text);
+  }, [projectId]);
   const [savedValue, setValue] = useState<Conversation>(empty);
   const value = useMemo(() => separateApiModelSelection(savedValue, catalog.models), [savedValue, catalog.models]);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
@@ -257,7 +261,7 @@ export function useAssistantChat(
   const uploading = useRef(false);
   const turnId = useRef<string | null>(null);
   const resume = useRef<(turn: string) => Promise<void>>(async () => {});
-  const staged = useRef<{ value: Conversation; accepted: boolean } | null>(null);
+  const staged = useRef<{ value: Conversation; accepted: boolean; retry: boolean } | null>(null);
   const current = useRef(value);
   current.current = value;
   const syncTaskMode = (task?: LogicalTaskRecord | null) => {
@@ -307,10 +311,19 @@ export function useAssistantChat(
   const editContent = (content: ReferenceContent, added?: ReferenceAsset[]) => {
     if (!firstEdit && !staged.current) return setContent(content, added);
     const patch = contentPatch(content, added);
-    const input = staged.current ??= { value: current.current, accepted: false };
+    const input = staged.current ?? {
+      value: current.current, accepted: false, retry: !!unapplied && unapplied === current.current.draft,
+    };
     input.value = { ...input.value, ...patch };
     setValue(previous => ({ ...previous, ...patch }));
-    firstEdit?.([], () => { input.accepted = true; });
+    if (staged.current) return;
+    staged.current = input;
+    const settle = () => {
+      if (staged.current !== input || input.accepted) return;
+      staged.current = null;
+      recover(input.value.draft);
+    };
+    if (!firstEdit?.([], () => { input.accepted = true; }, settle)) settle();
   };
   const onEnd = useRef(onTurnEnd);
   onEnd.current = onTurnEnd;
@@ -399,8 +412,9 @@ export function useAssistantChat(
           staged.current = null;
           if (mode === "edit" && input.accepted && server.conversationId === input.value.conversationId) {
             rememberChat(projectId, input.value);
+            if (input.retry) recover("");
           } else {
-            setUnapplied(input.value.draft);
+            recover(input.value.draft);
           }
         }
         current.current = primeChatDraft(projectId, server);
@@ -410,10 +424,12 @@ export function useAssistantChat(
         setReattach(activeTurnId);
       })
       .catch((reason) => {
-        if (!cancelled)
-          setError(
-            t("assistant.error.conversation", { detail: errorMessage(reason) }),
-          );
+        if (cancelled) return;
+        if (staged.current) {
+          recover(staged.current.value.draft);
+          staged.current = null;
+        }
+        setError(t("assistant.error.conversation", { detail: errorMessage(reason) }));
       });
     return () => {
       cancelled = true;
@@ -433,7 +449,7 @@ export function useAssistantChat(
       uploadController.current?.abort();
       listController.current?.abort();
     };
-  }, [projectId, loadAttempt, refreshConversations, mode]);
+  }, [projectId, loadAttempt, refreshConversations, mode, recover]);
 
   const peerRunning = !sending && value.messages.some((message) => message.status === "streaming");
   const poll = peerRunning || value.tasks?.some(needsJobRefresh);
@@ -1427,7 +1443,7 @@ export function useAssistantChat(
     editContent,
     staging: !!staged.current,
     unapplied,
-    setUnapplied,
+    dismissUnapplied: () => recover(""),
     stalePlan,
     referenceAssets: [...knownAssets.current.values()],
     loaded,

@@ -1,15 +1,46 @@
 import type { ProjectSnapshot } from "../../../contracts/generated.ts";
-import { itemSpec } from "../../../backend/creationClient.ts";
+import type { ReferenceContent } from "../../assistant/chatReferenceContent.ts";
+import type { CanvasNode } from "../../providers/model.ts";
+import { currentAsset, itemSpec } from "../../../backend/creationClient.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 
 export type FirstEdit = (
   ids: readonly string[],
   apply: (workspace: WorkspaceRuntime) => void,
   settled?: () => void,
+  validate?: (basis: ProjectSnapshot, snapshot: ProjectSnapshot) => boolean,
 ) => boolean;
 
-export function editVersions(snapshot: ProjectSnapshot, ids: readonly string[]) {
-  if (!ids.length) return String(snapshot.eventCursor);
+export function promptSourcesMatch(
+  basis: ProjectSnapshot, snapshot: ProjectSnapshot,
+  content: ReferenceContent, prepared: readonly CanvasNode[],
+) {
+  const sources = new Set<string>();
+  const assets = new Set<string>();
+  for (const part of content) {
+    if (part.type !== "reference") continue;
+    if (part.binding === "asset") assets.add(part.assetId);
+    else if (part.nodeId) {
+      const added = prepared.find(node => node.id === part.nodeId);
+      if (!added) sources.add(part.nodeId);
+      else {
+        if (!added.data.backendAssetId || basis.canvasItems.some(item => item.id === added.id) ||
+            snapshot.canvasItems.some(item => item.id === added.id)) return false;
+        assets.add(added.data.backendAssetId);
+      }
+    } else return false;
+  }
+  if (!sources.size && !assets.size) return true;
+  const expected = editVersions(basis, [], sources, assets);
+  return expected !== undefined && expected === editVersions(snapshot, [], sources, assets);
+}
+
+export function editVersions(
+  snapshot: ProjectSnapshot, ids: readonly string[],
+  following: ReadonlySet<string> = new Set(), assets: ReadonlySet<string> = new Set(),
+) {
+  if (!ids.length && !following.size && !assets.size) return String(snapshot.eventCursor);
+  const sources = new Set(following);
   const items = new Map(snapshot.canvasItems.map(item => [item.id, item]));
   const targets = new Set(ids);
   const editors = new Set<string>();
@@ -27,14 +58,25 @@ export function editVersions(snapshot: ProjectSnapshot, ids: readonly string[]) 
     for (const ref of snapshot.references) {
       if (ref.targetSpecId !== spec.id || !ref.active) continue;
       versions.set("reference:" + ref.id, ref.revision);
-      if (ref.binding === "follow_current") {
-        const source = items.get(ref.source.id);
-        if (!source) return;
-        versions.set("source:" + source.id, source.revision);
-        const upstream = itemSpec(snapshot, source);
-        if (upstream) versions.set("sourceSpec:" + upstream.id, upstream.revision);
-      }
+      if (ref.binding === "follow_current") sources.add(ref.source.id);
     }
+  }
+  for (const id of sources) {
+    const source = items.get(id);
+    if (!source) return;
+    if (source.parentId) sources.add(source.parentId);
+    versions.set("source:" + id, source.revision);
+    if (source.binding.role === "editor") editors.add(source.binding.objectRef.id);
+    if ("editors" in source) source.editors.forEach(editor => editors.add(editor.id));
+    const upstream = itemSpec(snapshot, source);
+    if (upstream) versions.set("sourceSpec:" + upstream.id, upstream.revision);
+    const asset = currentAsset(snapshot, source);
+    if (asset) versions.set("sourceAsset:" + id + ":" + asset.id + ":" + asset.fingerprint, asset.revision);
+  }
+  for (const id of assets) {
+    const asset = snapshot.assets.find(item => item.id === id);
+    if (!asset) return;
+    versions.set("asset:" + id + ":" + asset.fingerprint, asset.revision);
   }
   for (const editor of snapshot.editorDocuments) {
     if (editors.has(editor.id)) versions.set("editor:" + editor.id, editor.revision);

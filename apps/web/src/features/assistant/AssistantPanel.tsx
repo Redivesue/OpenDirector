@@ -1038,10 +1038,10 @@ export function AssistantPanel({
         )}
         {readOnly && projectAssetsButton}
         {chat.unapplied && (
-          <div className="cw-assistant-error cw-assistant-draft-conflict" role="alert">
-            <span>{t("canvas.workspace.handoff.changed")}</span>
+          <div className="cw-assistant-error cw-assistant-draft-conflict" role="alert" data-unapplied-chat>
+            <span>{t("assistant.draft.unapplied")}</span>
             <textarea readOnly aria-label={t("assistant.draft.local")} value={chat.unapplied} />
-            <button type="button" onClick={() => chat.setUnapplied("")}>{t("common.close")}</button>
+            <button type="button" onClick={chat.dismissUnapplied}>{t("common.close")}</button>
           </div>
         )}
         {chat.draftConflict && (

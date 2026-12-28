@@ -2073,6 +2073,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         key={doc.id}
         rt={rt}
         readOnly={readOnly}
+        handoffPending={readOnly && editSession.working}
         currentDraft={currentDraft}
         assistantModel={assistantModel}
         optimizedPrompts={optimizedPrompts}

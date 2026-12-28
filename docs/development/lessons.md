@@ -44,6 +44,8 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 
 ## Editing ownership and the change stream can diverge
 
+- [PR #1438](https://github.com/ThinkFlowLab/OpenDirector/pull/1438) left the first chat line pending when the requester stayed in preview. Refuse admission, reject a delayed request and cancel with Escape. Check the full local text, cleared pending state and unchanged server draft before retrying and reloading. Add an @ reference after typing starts, change its source in the other window and check that neither the prompt nor the reference was committed.
+
 - In [#1409](https://github.com/ThinkFlowLab/OpenDirector/pull/1409), a timeline creation saves its new node before publishing it to local history. A handoff during that wait can queue the old canvas as an undo. Hold the creation request, request editing in a second tab, then release the save. Verify that the editor and node remain linked after reload and that no hide command follows. Repeat with an ordinary in-flight autosave to check that it can still finish and hand over editing.
 - In [#1409](https://github.com/ThinkFlowLab/OpenDirector/pull/1409), recovering a request to show a hidden item could also rename and unlock it. Change the hidden item in another session and inspect the prepared operations. Showing it alone must preserve the new fields.
 - [PR #1409](https://github.com/ThinkFlowLab/OpenDirector/pull/1409) lost a node title when handoff blurred the input before Enter. Request editing mid-rename, check the original input, then commit and verify the title after retry. For deferred text, apply the retry to the document already showing the failure. Reusing the initial loading state hid a missing update.

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { addCanvasNode } from "../canvas_creation.mjs";
+import { chooseGenerationModel } from "../providers/model_picker.mjs";
 import { launchBrowser } from "../engine.mjs";
 
 const base = process.env.CREATION_WEB_URL ?? "http://127.0.0.1:5179";
@@ -36,9 +38,10 @@ async function createProject(name) {
   });
   return { id };
 }
-async function addTextNode(page, projectId) {
+async function addTextNode(page, projectId, x = 200) {
   const itemId = crypto.randomUUID(), specId = crypto.randomUUID();
-  const session = await page.evaluate(async () => (await import("/src/backend/api.ts")).sessionId);
+  const session = await page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+  assert.ok(session);
   const response = await fetch(`${api}/api/creation/projects/${projectId}/commands`, {
     method: "POST",
     headers: { ...headers, "X-OpenDirector-Session": session },
@@ -49,7 +52,7 @@ async function addTextNode(page, projectId) {
       payload: { operations: [
         { type: "generationSpec.create", payload: { spec: { id: specId, projectId, kind: "text", purpose: "draft" } } },
         { type: "canvas.show", payload: { item: { id: itemId, projectId, kind: "text", title: "Handoff node",
-          position: { x: 200, y: 100 }, binding: { role: "empty", draftSpec: { id: specId } } } } },
+          position: { x, y: 100 }, binding: { role: "empty", draftSpec: { id: specId } } } } },
       ] },
     }),
   });
@@ -60,6 +63,7 @@ async function addTextNode(page, projectId) {
   return itemId;
 }
 
+assert.equal((await call("/api/creation-test-health")).isolated, true);
 const browser = await launchBrowser();
 try {
   for (const locale of ["en-US", "zh-CN"]) {
@@ -156,6 +160,128 @@ try {
       return { page: preview, root };
     };
 
+    const checkPromptReference = async (changeSource) => {
+      const { id } = await createProject("Prompt reference " + crypto.randomUUID().slice(0, 8));
+      const snapshot = () => read("/api/creation/projects/" + id);
+      const { page: owner } = await openEditor(base + "/projects/" + id);
+      const sourceId = await addTextNode(owner, id);
+      const source = owner.locator(`.react-flow__node[data-id="${sourceId}"]`);
+      const replaceSource = async (value, previousAsset) => {
+        await source.locator(".cw-text-display").dblclick();
+        const editor = source.locator(".cw-text-editor");
+        await editor.fill(value);
+        await editor.blur();
+        return until(async () => (await snapshot()).canvasItems.find(item => item.id === sourceId).binding.objectRef?.assetId,
+          assetId => assetId && assetId !== previousAsset, "updated source asset");
+      };
+      const original = await replaceSource("A quiet dawn");
+      const targetId = await addTextNode(owner, id, 560);
+      const created = await snapshot();
+      const target = created.canvasItems.find(item => item.id === targetId);
+      const spec = project => project.generationSpecs.find(item => item.id === target.binding.draftSpec.id);
+      const { page: guest } = await openPreview(owner);
+      await guest.locator(`.react-flow__node[data-id="${target.id}"] .cw-text-display`).click();
+      const prompt = guest.locator(".cw-composer-dock .cw-prompt-input");
+      await prompt.click();
+      const firstEdit = "**/edit-session/first-edit";
+      const release = Promise.withResolvers();
+      await guest.route(firstEdit, async route => {
+        await release.promise;
+        await route.continue();
+      }, { times: 1 });
+      const line = locale === "zh-CN" ? "改写 " : "Rewrite ";
+      let referenceId;
+      try {
+        await Promise.all([guest.waitForRequest(firstEdit), guest.keyboard.insertText(line)]);
+        await prompt.press("@");
+        await guest.getByRole("option", { name: /Handoff node/ }).click();
+        const part = JSON.parse(await prompt.locator("[data-reference]").getAttribute("data-reference"));
+        assert.equal(part.nodeId, sourceId);
+        referenceId = part.referenceId;
+        await guest.keyboard.insertText("!");
+        assert.equal(await guest.locator(".cw-composer-dock .cw-parameter-trigger").isDisabled(), true);
+        if (changeSource) await replaceSource("A rainy night", original);
+        assert.equal((await snapshot()).references.length, 0);
+      } finally {
+        release.resolve();
+      }
+      await guest.locator('[data-edit-mode="edit"]').waitFor();
+      if (changeSource) {
+        const recovery = guest.getByRole("dialog", { name: locale === "zh-CN" ? "提示词未保存" : "Prompt not saved" });
+        await recovery.waitFor();
+        assert.equal(await recovery.locator("textarea").inputValue(), line + "@Handoff node!");
+        const project = await snapshot();
+        assert.deepEqual(spec(project), spec(created));
+        assert.deepEqual(project.references, []);
+      } else {
+        const project = await until(snapshot, project => project.references.length === 1, "saved reference");
+        const [ref] = project.references;
+        assert.equal(ref.active, true);
+        assert.equal(ref.binding, "follow_current");
+        assert.equal(ref.id, referenceId);
+        assert.equal(ref.source.id, sourceId);
+        assert.equal(ref.targetSpecId, spec(project).id);
+        assert.equal(spec(project).prompt, line + "@Handoff node!");
+        assert.deepEqual(spec(project).promptContent, [
+          { type: "text", text: line }, { type: "reference", referenceId }, { type: "text", text: "!" },
+        ]);
+      }
+      await guest.close();
+      await owner.close();
+      console.log("PASS", locale, "prompt reference", { changeSource });
+    };
+
+    const checkPreviewFrames = async () => {
+      const model = (await call("/api/model-configs")).find(item => item.modelId === "MiniMax-H3") ??
+        await call("/api/model-configs", {
+          kind: "video", modelId: "MiniMax-H3", url: "https://fixture.invalid/v2", apiKey: "fixture",
+          protocol: "minimax_video_v2", connectionType: "api", authMode: "bearer",
+        });
+      const { id } = await createProject("Preview frames " + crypto.randomUUID().slice(0, 8));
+      const snapshot = () => read("/api/creation/projects/" + id);
+      const { page: owner } = await openEditor(base + "/projects/" + id);
+      const upload = owner.getByLabel(locale === "zh-CN" ? "选择本地素材文件" : "Choose local asset files", { exact: true });
+      for (const [index, color] of ["red", "blue"].entries()) {
+        const png = await owner.evaluate(color => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 256;
+          const context = canvas.getContext("2d");
+          context.fillStyle = color;
+          context.fillRect(0, 0, 256, 256);
+          return canvas.toDataURL().split(",")[1];
+        }, color);
+        await upload.setInputFiles({ name: color + ".png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+        await until(snapshot, project => project.canvasItems.length === index + 1, "frame upload");
+      }
+      const images = (await snapshot()).canvasItems.map(item => item.id);
+      await addCanvasNode(owner, locale === "zh-CN" ? "视频" : "Video");
+      await chooseGenerationModel(owner, "config:" + model.id);
+      await owner.getByLabel(locale === "zh-CN" ? "视频创作模式" : "Video mode", { exact: true }).selectOption("first-last");
+      const frames = page => page.locator(".cw-frame-slot select");
+      for (const [index, itemId] of images.entries()) {
+        await frames(owner).nth(index).selectOption("node:" + itemId);
+        await until(snapshot, project => project.references.filter(ref => ref.active).length === index + 1, "frame assigned");
+      }
+      assert.equal(await owner.locator(".cw-frame-swap").isEnabled(), true);
+      const project = await snapshot();
+      const video = project.canvasItems.find(item => item.kind === "video");
+      for (const [index, role] of ["first_frame", "last_frame"].entries()) {
+        assert.equal(project.references.find(ref => ref.active && ref.role === role)?.source.id, images[index]);
+      }
+      const { page: guest } = await openPreview(owner);
+      await guest.locator(`.react-flow__node[data-id="${video.id}"]`).click();
+      for (const [index, itemId] of images.entries()) {
+        const select = frames(guest).nth(index);
+        assert.equal(await select.inputValue(), itemId);
+        assert.equal(await select.isDisabled(), true);
+      }
+      assert.equal(await guest.locator(".cw-frame-swap").isDisabled(), true);
+      assert.deepEqual((await snapshot()).references, project.references);
+      await guest.close();
+      await owner.close();
+      console.log("PASS", locale, "preview frame pickers and swap");
+    };
+
     const checkFirstEdit = async () => {
       const { id } = await createProject("First edit " + crypto.randomUUID().slice(0, 8));
       const { page: owner } = await openEditor(base + "/projects/" + id);
@@ -171,8 +297,10 @@ try {
         const box = await card(page).boundingBox();
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
         await page.mouse.move(x, y);
+        const before = requests.length;
         await page.mouse.down();
         await page.mouse.move(x + 140, y + 60, { steps: 14 });
+        assert.equal(requests.length, before, "movement is local until drop");
         await page.mouse.up();
       };
       const requests = [];
@@ -200,27 +328,73 @@ try {
       const confirm = "**/edit-session/handoffs/*/confirm";
       const line = locale === "zh-CN" ? "第一句台词" : "The first line";
       const suffix = locale === "zh-CN" ? "，继续创作。" : ", still typing.";
-      const release = await hold(confirm, () => guest.keyboard.insertText(line));
+      const pending = () => guest.evaluate(async projectId =>
+        (await import("/src/backend/editSession.ts")).hasPendingInput(projectId), id);
+      const recoveryText = guest.locator("[data-unapplied-chat] textarea");
+      const checkRecovery = async (text, count) => {
+        await recoveryText.waitFor();
+        assert.equal(await recoveryText.inputValue(), text);
+        assert.equal(await pending(), false);
+        assert.equal(await draft(), "");
+        assert.equal(requests.length, count);
+        assert.equal(await role(guest), "preview");
+      };
+      const cancelRequest = async (page, releaseRequest) => {
+        const cancelled = page.waitForRequest(request => request.method() === "DELETE" &&
+          request.url().includes("/edit-session/handoffs/"), { timeout: 4000 });
+        await page.keyboard.press("Escape");
+        await cancelled;
+        await page.locator(".cw-handoff-status").waitFor({ state: "hidden" });
+        releaseRequest();
+      };
+      const other = await hold(confirm, () => move(guest));
+      await editor.click();
+      await guest.keyboard.insertText(line);
+      await checkRecovery(line, 1);
+      await cancelRequest(guest, other);
+      await guest.reload();
+      await checkRecovery(line, 1);
+      await guest.locator("[data-unapplied-chat] button").click();
+      await owner.locator(".cw-node-title").dblclick();
+      await owner.locator(".cw-node-title-input").fill("Busy");
+      await guest.bringToFront();
+      await (await assistantEditor(guest)).editor.click();
+      const refuse = await hold("**/edit-session/first-edit", () => guest.keyboard.insertText(line));
       await guest.keyboard.insertText(suffix);
+      assert.equal(await pending(), true);
+      refuse();
+      await checkRecovery(line + suffix, 2);
+      await owner.locator(".cw-node-title-input").press("Escape");
+      await editor.click();
+      const retry = await hold(confirm, () => guest.keyboard.insertText("!"));
+      await guest.keyboard.insertText("?");
+      await cancelRequest(guest, retry);
+      await checkRecovery(line + suffix + "!?", 3);
+      await editor.click();
+      const release = await hold(confirm, () => guest.keyboard.insertText("+"));
+      await guest.keyboard.insertText("1");
       assert.equal(await draft(), "");
       release();
-      await until(draft, text => text === line + suffix, "input during handoff");
-      assert.equal(requests.length, 1);
+      const finalLine = line + suffix + "!?+1";
+      await until(draft, text => text === finalLine, "input during handoff");
+      await recoveryText.waitFor({ state: "hidden" });
+      assert.equal(await pending(), false);
+      assert.equal(requests.length, 4);
+      await guest.reload();
+      await until(async () => (await assistantEditor(guest)).editor.textContent(),
+        text => text.includes(finalLine), "retried draft after reload");
+      assert.equal(await recoveryText.count(), 0);
       await owner.bringToFront();
       const start = (await node()).position;
       const cancel = await hold(confirm, () => move(owner));
-      const cancelled = owner.waitForRequest(request => request.method() === "DELETE" &&
-        request.url().includes("/edit-session/handoffs/"), { timeout: 4000 });
-      await owner.keyboard.press("Escape");
-      await cancelled;
-      await owner.locator(".cw-handoff-status").waitFor({ state: "hidden" });
-      cancel();
+      await cancelRequest(owner, cancel);
       assert.deepEqual((await node()).position, start);
       assert.equal(await role(guest), "edit");
       const resume = await hold(confirm, () => move(owner));
       assert.deepEqual((await node()).position, start);
       resume();
       const moved = await until(node, item => item.position.x > start.x && item.position.y > start.y, "delayed drop");
+      assert.deepEqual(moved.position, { x: start.x + 140, y: start.y + 60 });
       await guest.bringToFront();
       const proceed = await hold("**/edit-session/first-edit", () => renameNode(guest, "Handoff node", "Stale rename"));
       await renameNode(owner, "Handoff node", "Owner edit");
@@ -233,8 +407,8 @@ try {
       await guest.locator(".cw-node-title").filter({ hasText: "Owner edit" }).waitFor();
       assert.deepEqual((await node()).position, moved.position);
       assert.equal((await node()).title, "Owner edit");
-      assert.equal(await draft(), line + suffix);
-      assert.equal(requests.length, 4);
+      assert.equal(await draft(), finalLine);
+      assert.equal(requests.length, 7);
 
       await guest.locator(".cw-node-title").filter({ hasText: "Owner edit" }).dblclick();
       await guest.locator(".cw-node-title-input").fill("Still editing");
@@ -267,11 +441,14 @@ try {
       context.off("request", observe);
       await guest.close();
       await owner.close();
-      console.log("PASS", locale, "first edit, input, cancel, delayed drag, prompt recovery, stale rename and undo, reload");
+      console.log("PASS", locale, "first chat refusal, rejection, cancel, retry, exact drop, prompt recovery, stale rename and undo, reload");
     };
 
     try {
       await checkFirstEdit();
+      await checkPromptReference(false);
+      await checkPromptReference(true);
+      await checkPreviewFrames();
       const first = await createProject(`Handoff save ${locale} ${crypto.randomUUID().slice(0, 8)}`);
       let { page: a, editor: editorA } = await openEditor(`${base}/projects/${first.id}`);
       const partition = await partitionFor(a);

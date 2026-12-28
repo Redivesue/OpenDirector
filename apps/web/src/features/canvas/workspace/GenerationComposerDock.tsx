@@ -20,6 +20,7 @@ import {
   pinnedPrecheckNodes,
   presetReferenceSources,
 } from "../workspaceInteraction.ts";
+import { promptSourcesMatch } from "./firstEdit.ts";
 import { supportsGenerationComposer } from "./composerKinds.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
 
@@ -37,6 +38,7 @@ export type KindComposerRenderers = Partial<
 export interface GenerationComposerDockProps {
   rt: WorkspaceRuntime;
   readOnly: boolean;
+  handoffPending: boolean;
   currentDraft?: GenerationJob;
   assistantModel: RefObject<{
     projectId: string;
@@ -61,6 +63,7 @@ export interface GenerationComposerDockProps {
 export function GenerationComposerDock({
   rt,
   readOnly,
+  handoffPending,
   currentDraft,
   assistantModel,
   optimizedPrompts,
@@ -147,10 +150,8 @@ export function GenerationComposerDock({
   if (rt.firstEdit) {
     controls.onChange = (...args) => {
       const [content, , presetEdited] = args;
-      const sources = content.flatMap(part =>
-        part.type === "reference" && part.nodeId && doc.nodes.some(node => node.id === part.nodeId) ? [part.nodeId] : []);
       if (input.current && input.current.id !== composerNode.id) return;
-      if (!input.current && !rt.firstEdit?.([composerNode.id, ...sources], current => {
+      if (!input.current && !rt.firstEdit?.([composerNode.id], current => {
         const target = current.composerNode;
         if (target?.id !== composerNode.id || !input.current) return;
         current.generationReferenceControls(target).onChange(...input.current.args);
@@ -159,7 +160,13 @@ export function GenerationComposerDock({
         if (input.current) setUnapplied(generationContentPatch(input.current.args[0]).prompt);
         input.current = null;
         setDraft(undefined);
-      })) return;
+      }, (basis, snapshot) => {
+        const staged = input.current?.args;
+        return !!staged && promptSourcesMatch(basis, snapshot, staged[0], staged[1]);
+      })) {
+        setUnapplied(generationContentPatch(content).prompt);
+        return;
+      }
       input.current = { id: composerNode.id, args };
       setDraft({ ...composerNode, data: { ...composerNode.data, ...generationEditorPatch(composerNode, content, presetEdited) } });
     };
@@ -295,6 +302,7 @@ export function GenerationComposerDock({
             key={`${composerNode.id}:${toolRevision}`}
             node={composerNode}
             incoming={composerIncoming}
+            handoffPending={handoffPending}
             referenceControls={controls}
             models={backendCatalog.generationModels}
             onCheckModels={backendCatalog.refreshAvailability}
@@ -369,6 +377,7 @@ export function GenerationComposerDock({
                   })
                 : undefined
             }
+            handoffPending={handoffPending}
             referenceControls={controls}
             onUpdate={(patch, previewRatio) =>
               command({

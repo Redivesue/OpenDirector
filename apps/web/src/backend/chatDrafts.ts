@@ -109,6 +109,27 @@ export function draftOf(value: Conversation): ChatDraft {
   };
 }
 
+function unappliedKey(projectId: string) {
+  return `opendirector.unappliedChat.v1:${clientPartitionId}:${projectId}:${writerId}`;
+}
+
+export function readUnappliedChat(projectId: string) {
+  try {
+    return sessionStorage.getItem(unappliedKey(projectId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveUnappliedChat(projectId: string, text: string) {
+  try {
+    if (text) sessionStorage.setItem(unappliedKey(projectId), text);
+    else sessionStorage.removeItem(unappliedKey(projectId));
+  } catch {
+    return;
+  }
+}
+
 function backupKey(projectId: string, conversationId: string) {
   return `opendirector.chatDraft.v1:${clientPartitionId}:${projectId}:${conversationId}${writerId ? `:${writerId}` : ""}`;
 }

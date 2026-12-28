@@ -172,7 +172,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
     }
   };
 
-  const firstEdit = useCallback<FirstEdit>((ids, apply, settled) => {
+  const firstEdit = useCallback<FirstEdit>((ids, apply, settled, validate) => {
     if (pending.current || !ready || switching || rt.switchPending.current || isHandoffLocked(doc.id)) return false;
     const basis = workspaceProjection(doc.id).basis;
     const versions = basis && editVersions(basis, ids);
@@ -196,7 +196,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
         if (signal.aborted || !active() || getEditingState(doc.id)?.mode !== "preview") return;
         const state = await takeEditingOwnership(doc.id, signal);
         if (!active() || state.mode !== "edit") return;
-        if (ids.length) await client.readSnapshotForVersion();
+        if (ids.length || validate) await client.readSnapshotForVersion();
         const confirmed = await readEditingState(doc.id, { signal: AbortSignal.timeout(5000) });
         if (!active()) return;
         flushSync(() => {
@@ -204,7 +204,8 @@ export function useEditSession(rt: WorkspaceRuntime) {
           installEditingState(doc.id, confirmed);
         });
         if (signal.aborted || !active() || getEditingState(doc.id)?.mode !== "edit" || isHandoffLocked(doc.id)) return;
-        if (ids.length && editVersions(client.snapshot, ids) !== versions) {
+        if ((ids.length && editVersions(client.snapshot, ids) !== versions) ||
+            (validate && !validate(basis, client.snapshot))) {
           current.current.notify(rt.t("canvas.workspace.handoff.changed"), { error: true });
           return;
         }
