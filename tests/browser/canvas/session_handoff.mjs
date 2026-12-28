@@ -269,6 +269,8 @@ try {
         release();
       }
       await guest.locator('[data-edit-mode="edit"]').waitFor();
+      await dock.getByText(hint).waitFor({ state: "hidden" });
+      assert.equal(await upload.isEnabled(), true);
       if (changeSource) {
         const recovery = guest.getByRole("dialog", { name: locale === "zh-CN" ? "提示词未保存" : "Prompt not saved" });
         await recovery.waitFor();

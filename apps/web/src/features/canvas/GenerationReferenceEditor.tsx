@@ -124,6 +124,7 @@ export function GenerationReferenceEditor({
   const latestContent = useRef<ReferenceContent>([]);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState("");
+  useEffect(() => setNotice(""), [node.id, controls?.uploadDisabled]);
   const runningRef = useRef(running);
   runningRef.current = running;
   const uploadingRef = useRef(uploading);
