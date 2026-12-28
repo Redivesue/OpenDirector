@@ -59,7 +59,7 @@ function storeSessionWriter(id: string) {
   }
 }
 
-const writerId = (() => {
+export const draftWriterId = (() => {
   let target: Window | undefined;
   try {
     target = globalThis.window;
@@ -109,29 +109,8 @@ export function draftOf(value: Conversation): ChatDraft {
   };
 }
 
-function unappliedKey(projectId: string) {
-  return `opendirector.unappliedChat.v1:${clientPartitionId}:${projectId}:${writerId}`;
-}
-
-export function readUnappliedChat(projectId: string) {
-  try {
-    return sessionStorage.getItem(unappliedKey(projectId)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function saveUnappliedChat(projectId: string, text: string) {
-  try {
-    if (text) sessionStorage.setItem(unappliedKey(projectId), text);
-    else sessionStorage.removeItem(unappliedKey(projectId));
-  } catch {
-    return;
-  }
-}
-
 function backupKey(projectId: string, conversationId: string) {
-  return `opendirector.chatDraft.v1:${clientPartitionId}:${projectId}:${conversationId}${writerId ? `:${writerId}` : ""}`;
+  return `opendirector.chatDraft.v1:${clientPartitionId}:${projectId}:${conversationId}${draftWriterId ? `:${draftWriterId}` : ""}`;
 }
 
 function readBackup(projectId: string, conversationId?: string): Backup | undefined {

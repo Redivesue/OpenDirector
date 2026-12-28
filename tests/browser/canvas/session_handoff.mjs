@@ -347,6 +347,81 @@ try {
       console.log("PASS", locale, "preview frame pickers and swap");
     };
 
+    const checkPendingReload = async (kind) => {
+      const chat = kind === "chat";
+      const { id } = await createProject("Pending " + kind + " " + crypto.randomUUID().slice(0, 8));
+      const path = "/api/creation/projects/" + id;
+      const { page: owner } = await openEditor(base + "/projects/" + id);
+      if (!chat) await addTextNode(owner, id);
+      const { page: guest, root } = await openPreview(owner);
+      const partition = await partitionFor(guest);
+      const saved = async () => chat
+        ? (await read(path + "/assistant", partition)).draft
+        : (await read(path)).generationSpecs[0].prompt;
+      const focus = async () => {
+        if (chat) return (await assistantEditor(guest)).editor.click();
+        await guest.locator(".cw-text-display").click();
+        await guest.locator(".cw-composer-dock .cw-prompt-input").click();
+      };
+      const recovery = chat ? guest.locator("[data-unapplied-chat]") :
+        guest.getByRole("dialog", { name: locale === "zh-CN" ? "提示词未保存" : "Prompt not saved" });
+      const line = locale === "zh-CN" ? "风停了" : "The wind stopped";
+      const suffix = locale === "zh-CN" ? "，天亮了。" : " at dawn.";
+      const writes = [];
+      let requests = 0;
+      guest.on("request", request => {
+        if (request.url().endsWith(path + "/edit-session/first-edit")) requests++;
+        if (chat && request.url().endsWith(path + "/assistant/draft") && request.method() === "PUT")
+          writes.push(request.postDataJSON().draft);
+        if (!chat && request.url().endsWith(path + "/commands") && request.method() === "POST") {
+          const command = request.postDataJSON();
+          for (const op of command.type === "creation.batch" ? command.payload.operations : [command])
+            if (op.type === "generationSpec.setPrompt") writes.push(op.payload.prompt);
+        }
+      });
+
+      const sender = chat ? guest : owner;
+      const pattern = chat ? "**/edit-session/first-edit" : "**/edit-session/handoffs/*/confirm";
+      const gate = Promise.withResolvers();
+      const block = async route => {
+        await gate.promise;
+        if (!route.request().failure()) await route.abort();
+      };
+      await focus();
+      await sender.route(pattern, block);
+      try {
+        await Promise.all([sender.waitForRequest(pattern), guest.keyboard.insertText(line)]);
+        await guest.keyboard.insertText(suffix);
+        assert.equal(await saved(), "");
+        await guest.reload();
+        await root.waitFor();
+      } finally {
+        gate.resolve();
+        await sender.unrouteAll({ behavior: "wait" });
+      }
+      await owner.locator(".cw-handoff-status").waitFor({ state: "hidden" });
+      await recovery.waitFor();
+      const restored = await recovery.locator("textarea").inputValue();
+      assert.equal(restored, line + suffix);
+      assert.equal(await saved(), "");
+      assert.deepEqual(writes, []);
+      assert.equal(requests, 1);
+      await recovery.getByRole("button").click();
+      await focus();
+      await guest.keyboard.insertText(restored);
+      await until(saved, value => value === restored, "retry after interrupted " + kind);
+      assert.deepEqual(writes, [restored]);
+      await guest.reload();
+      await guest.locator('[data-edit-mode="edit"]').waitFor();
+      await focus();
+      assert.equal(await recovery.count(), 0);
+      assert.equal(requests, 2);
+      assert.equal(await saved(), restored);
+      await guest.close();
+      await owner.close();
+      console.log("PASS", locale, kind, "pending reload preserves the entire input and retries once");
+    };
+
     const checkFirstEdit = async () => {
       const { id } = await createProject("First edit " + crypto.randomUUID().slice(0, 8));
       const { page: owner } = await openEditor(base + "/projects/" + id);
@@ -514,6 +589,8 @@ try {
     };
 
     try {
+      await checkPendingReload("chat");
+      await checkPendingReload("prompt");
       await checkFirstEdit();
       await checkPromptReference(false);
       await checkPromptReference(true);

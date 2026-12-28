@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { request as apiRequest, json as apiJson } from "../../../backend/api.ts";
 import type { AssistantModelSelection } from "../../../backend/chat.ts";
 import { creationClient } from "../../../backend/creationClient.ts";
+import { readFirstEditText, saveFirstEditText } from "../../../backend/firstEditDrafts.ts";
 import { imagePresetsFromFields } from "../../assistant/promptSkill.ts";
 import type { CanvasNode, CanvasNodeKind } from "../../providers/model.ts";
 import type { SettingsModelKind } from "../../providers/ModelServiceForm";
@@ -10,7 +11,7 @@ import type { ToolSetup } from "../../providers/ToolModelSetup";
 import { CanvasIcon } from "../CanvasIcon";
 import type { GenerationJob } from "../generationHistory.ts";
 import type { GenerationReferenceControls } from "../GenerationReferenceEditor.tsx";
-import { generationContentPatch, generationEditorPatch, incomingReferenceNodes } from "../generationReferenceContent.ts";
+import { generationEditorPatch, incomingReferenceNodes } from "../generationReferenceContent.ts";
 import { NodeComposer } from "../NodeComposer";
 import type { PromptOptimizationResult } from "../promptOptimization.ts";
 import { TextNodeComposer } from "../TextNodeComposer";
@@ -109,13 +110,21 @@ export function GenerationComposerDock({
     toolRevision,
   } = rt;
 
-  const input = useRef<{ id: string; args: Parameters<GenerationReferenceControls["onChange"]> } | null>(null);
+  const input = useRef<{
+    id: string;
+    args: Parameters<GenerationReferenceControls["onChange"]>;
+    prompt: string;
+    copyFailed: boolean;
+  } | null>(null);
   const [draft, setDraft] = useState<CanvasNode>();
-  const [unapplied, setUnapplied] = useState("");
+  const [unapplied, setUnapplied] = useState(() => readFirstEditText(doc.id, "Prompt"));
   const recovery = unapplied && (
     <dialog className="cw-project-dialog" aria-labelledby="unapplied-prompt"
       ref={dialog => { if (dialog && !dialog.open) dialog.showModal(); }}
-      onClose={() => setUnapplied("")}>
+      onClose={() => {
+        saveFirstEditText(doc.id, "Prompt", "");
+        setUnapplied("");
+      }}>
       <h2 id="unapplied-prompt">{t("canvas.workspace.handoff.promptNotSaved")}</h2>
       <label>
         {t("canvas.workspace.handoff.copyPrompt")}
@@ -152,24 +161,29 @@ export function GenerationComposerDock({
     controls.onChange = (...args) => {
       const [content, , presetEdited] = args;
       if (input.current && input.current.id !== composerNode.id) return;
+      const patch = generationEditorPatch(composerNode, content, presetEdited);
+      const prompt = patch.prompt ?? "";
+      const copyFailed = !saveFirstEditText(doc.id, "Prompt", prompt);
+      if (copyFailed && !input.current?.copyFailed)
+        notify(t("assistant.draft.memoryOnly"), { error: true });
       if (!input.current && !rt.firstEdit?.([composerNode.id], current => {
         const target = current.composerNode;
         if (target?.id !== composerNode.id || !input.current) return;
-        current.generationReferenceControls(target).onChange(...input.current.args);
+        current.generationReferenceControls(target, input.current.prompt).onChange(...input.current.args);
         input.current = null;
       }, () => {
-        if (input.current) setUnapplied(generationContentPatch(input.current.args[0]).prompt);
+        if (input.current) setUnapplied(input.current.prompt);
         input.current = null;
         setDraft(undefined);
       }, (basis, snapshot) => {
         const staged = input.current?.args;
         return !!staged && promptSourcesMatch(basis, snapshot, staged[0], staged[1]);
       })) {
-        setUnapplied(generationContentPatch(content).prompt);
+        setUnapplied(prompt);
         return;
       }
-      input.current = { id: composerNode.id, args };
-      setDraft({ ...composerNode, data: { ...composerNode.data, ...generationEditorPatch(composerNode, content, presetEdited) } });
+      input.current = { id: composerNode.id, args, prompt, copyFailed };
+      setDraft({ ...composerNode, data: { ...composerNode.data, ...patch } });
     };
     controls.removeReference = source => rt.firstEdit?.([composerNode.id, source.id],
       current => current.generationReferenceControls(composerNode).removeReference(source));

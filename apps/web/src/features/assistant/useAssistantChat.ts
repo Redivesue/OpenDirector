@@ -42,9 +42,10 @@ import {
   adjustTaskPlan,
 } from "../../backend/chat";
 import {
-  chatDraftConflictMessage, chatDraftMemoryOnly, conflictingChatDraft, draftOf, flushChatDraft, markDraftSubmitted, primeChatDraft,
-  readUnappliedChat, rememberChat, resolveChatDraft, saveUnappliedChat,
+  chatDraftConflict, chatDraftConflictMessage, chatDraftMemoryOnly, conflictingChatDraft, draftOf, flushChatDraft, markDraftSubmitted, primeChatDraft,
+  rememberChat, resolveChatDraft,
 } from "../../backend/chatDrafts";
+import { readFirstEditText, saveFirstEditText } from "../../backend/firstEditDrafts.ts";
 import { getActiveLocale } from "../../i18n/messages.ts";
 import type { BackendModels } from "../../backend/models";
 import { loadNodeReferences } from "../../backend/referenceCatalog.ts";
@@ -197,11 +198,15 @@ export function useAssistantChat(
   readOnly = false,
   firstEdit?: import("../canvas/workspace/firstEdit.ts").FirstEdit,
 ) {
-  const [unapplied, setUnapplied] = useState(() => readUnappliedChat(projectId));
-  const recover = useCallback((text: string) => {
-    saveUnappliedChat(projectId, text);
-    setUnapplied(text);
+  const [unapplied, setUnapplied] = useState(() => readFirstEditText(projectId, "Chat"));
+  const [copyFailed, setCopyFailed] = useState(false);
+  const checkpoint = useCallback((text: string) => {
+    setCopyFailed(!saveFirstEditText(projectId, "Chat", text) && !!text);
   }, [projectId]);
+  const recover = useCallback((text: string) => {
+    checkpoint(text);
+    setUnapplied(text);
+  }, [checkpoint]);
   const [savedValue, setValue] = useState<Conversation>(empty);
   const value = useMemo(() => separateApiModelSelection(savedValue, catalog.models), [savedValue, catalog.models]);
   const [runtimes, setRuntimes] = useState<RuntimeInfo[]>([]);
@@ -261,7 +266,7 @@ export function useAssistantChat(
   const uploading = useRef(false);
   const turnId = useRef<string | null>(null);
   const resume = useRef<(turn: string) => Promise<void>>(async () => {});
-  const staged = useRef<{ value: Conversation; accepted: boolean; retry: boolean } | null>(null);
+  const staged = useRef<{ value: Conversation; accepted: boolean; prior: string } | null>(null);
   const current = useRef(value);
   current.current = value;
   const syncTaskMode = (task?: LogicalTaskRecord | null) => {
@@ -312,9 +317,10 @@ export function useAssistantChat(
     if (!firstEdit && !staged.current) return setContent(content, added);
     const patch = contentPatch(content, added);
     const input = staged.current ?? {
-      value: current.current, accepted: false, retry: !!unapplied && unapplied === current.current.draft,
+      value: current.current, accepted: false, prior: unapplied === current.current.draft ? "" : unapplied,
     };
     input.value = { ...input.value, ...patch };
+    checkpoint(patch.draft);
     setValue(previous => ({ ...previous, ...patch }));
     if (staged.current) return;
     staged.current = input;
@@ -408,16 +414,17 @@ export function useAssistantChat(
         if (cancelled) return;
         const server = restoreConversation(projectId, saved);
         const input = staged.current;
-        if (input) {
-          staged.current = null;
-          if (mode === "edit" && input.accepted && server.conversationId === input.value.conversationId) {
-            rememberChat(projectId, input.value);
-            if (input.retry) recover("");
-          } else {
-            recover(input.value.draft);
-          }
-        }
+        staged.current = null;
+        const accepted = input?.accepted && mode === "edit" && server.conversationId === input.value.conversationId;
+        if (accepted) rememberChat(projectId, input.value);
         current.current = primeChatDraft(projectId, server);
+        if (input) {
+          const text = input.value.draft;
+          const retained = accepted && current.current.draft === text &&
+            !chatDraftConflict(projectId) && !chatDraftMemoryOnly(projectId);
+          const prior = input.prior === text ? "" : input.prior;
+          recover(retained ? prior : text);
+        }
         setValue(current.current);
         setTaskMode(restoredTaskMode(current.current));
         setLoadedMode(mode);
@@ -1442,7 +1449,7 @@ export function useAssistantChat(
     setContent,
     editContent,
     staging: !!staged.current,
-    unapplied,
+    unapplied: staged.current ? "" : unapplied,
     dismissUnapplied: () => recover(""),
     stalePlan,
     referenceAssets: [...knownAssets.current.values()],
@@ -1477,7 +1484,7 @@ export function useAssistantChat(
       setValue(previous => ({ ...previous, ...fields }));
     },
     draftError,
-    memoryOnly,
+    memoryOnly: memoryOnly || copyFailed,
     saveDraft,
     renameThread,
     deleteThread,
