@@ -1,4 +1,4 @@
-import { projectDisplayName } from "./projectDisplayName";
+import { filterProjectNames, projectDisplayName } from "./projectDisplayName";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CanvasIcon } from "./CanvasIcon";
 import { ProjectDeleteDialog } from "./ProjectDeleteDialog";
@@ -242,13 +242,7 @@ export function ProjectSelector({
   useEffect(() => {
     if (!open) setActions(null);
   }, [open]);
-  const needle = query.trim().toLocaleLowerCase();
-  const filteredProjects = projects
-    .map((project) => ({
-      project,
-      displayName: projectDisplayName(t, project.name, project.defaultNameIndex),
-    }))
-    .filter(({ displayName }) => displayName.toLocaleLowerCase().includes(needle));
+  const filteredProjects = filterProjectNames(t, projects, query);
   useEffect(() => {
     if (open) searchInput.current?.focus();
     else setQuery("");

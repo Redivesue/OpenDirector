@@ -339,6 +339,10 @@ export async function renameWorkspaceProject(
   name: string,
 ) {
   const snapshot = await request<ProjectSnapshot>(creationPath(project.id));
+  if (snapshot.project.name !== project.name) {
+    invalidateWorkspaceProjects();
+    throw new Error(tNow("canvas.project.nameChanged"));
+  }
   await creationClient(project.id).command("project.rename", { name }, [
     objectVersion("project", snapshot.project),
   ]);
