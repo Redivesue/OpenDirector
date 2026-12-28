@@ -1018,7 +1018,9 @@ export function useWorkspaceInteraction(
     else if (action.type === "import") { if (!readOnly) openFilePicker(); }
     else {
       const ids = [...selectedRef.current];
-      const cursor = firstEdit && action.type === "history" ? workspaceProjection(doc.id).basis?.eventCursor : undefined;
+      const needsCursor = action.type === "history" || action.type === "delete" ||
+        action.type === "duplicate" || action.type === "group" || action.type === "reorder";
+      const cursor = firstEdit && needsCursor ? workspaceProjection(doc.id).basis?.eventCursor : undefined;
       const apply = (current: WorkspaceRuntime) => {
         switch (action.type) {
           case "edit-text":
@@ -1041,7 +1043,7 @@ export function useWorkspaceInteraction(
       firstEdit([...ids, ...targets], current => {
         if (current.selectedRef.current.join() !== ids.join() || current.selectedEdges.join() !== selectedEdges.join() ||
             current.editing || current.switching) return;
-        if (action.type === "history" && (cursor === undefined || client.snapshot.eventCursor !== cursor)) {
+        if (needsCursor && (cursor === undefined || client.snapshot.eventCursor !== cursor)) {
           notify(t("canvas.workspace.handoff.changed"));
           return;
         }

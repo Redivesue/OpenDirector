@@ -148,6 +148,7 @@ export function GenerationComposerDock({
   };
   const controls: GenerationReferenceControls = generationReferenceControls(composerNode);
   if (rt.firstEdit) {
+    controls.uploadDisabled = true;
     controls.onChange = (...args) => {
       const [content, , presetEdited] = args;
       if (input.current && input.current.id !== composerNode.id) return;

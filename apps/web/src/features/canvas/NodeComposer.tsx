@@ -1190,7 +1190,7 @@ export function NodeComposer({
               <TooltipButton
                 type="button"
                 className="cw-add-reference"
-                disabled={settingsDisabled}
+                disabled={settingsDisabled || referenceControls?.uploadDisabled}
                 onClick={openReferenceUpload}
                 aria-label={t("generation.reference.add")}
                 label={t("generation.reference.add")}
@@ -1947,7 +1947,7 @@ export function NodeComposer({
                   ? t("generation.reference.addMusic")
                   : t("generation.reference.add")
               }
-              disabled={settingsDisabled}
+              disabled={settingsDisabled || referenceControls?.uploadDisabled}
               onClick={openReferenceUpload}
             >
               <CanvasIcon name="plus" size={16} />

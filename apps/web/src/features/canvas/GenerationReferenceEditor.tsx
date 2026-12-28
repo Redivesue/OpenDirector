@@ -33,6 +33,7 @@ import type { PinnedReferenceAsset } from "../library/pinnedReferenceAssets.ts";
 type FrameField = "firstFrameNodeId" | "lastFrameNodeId";
 
 export interface GenerationReferenceControls {
+  uploadDisabled?: boolean;
   onFrame?: (source: CanvasNode, field: FrameField) => void;
   projectId: string;
   /** All logical sources remain available for resolving existing references. */
@@ -440,6 +441,7 @@ export function GenerationReferenceEditor({
   }));
   const uploadFiles = async (files: File[]) => {
     if (running || upload.current || !files.length) return;
+    if (controls?.uploadDisabled) return setNotice(t("generation.reference.editBeforeUpload"));
     let registered = false;
     const startingData = generationEditIdentity(node, value);
     const abort = new AbortController();
@@ -565,7 +567,7 @@ export function GenerationReferenceEditor({
       <input
         ref={file}
         type="file"
-        disabled={running || uploading}
+        disabled={running || uploading || controls?.uploadDisabled}
         hidden
         multiple
         accept={

@@ -86,7 +86,7 @@ export function TextNodeComposer({
             <TooltipButton
               type="button"
               className="cw-add-reference"
-              disabled={settingsDisabled}
+              disabled={settingsDisabled || referenceControls?.uploadDisabled}
               aria-label={t("generation.reference.add")}
               label={t("generation.reference.add")}
               onClick={() => mentions.current?.openUpload()}
@@ -173,7 +173,7 @@ export function TextNodeComposer({
               className="cw-reference-trigger"
               aria-label={t("generation.reference.add")}
               label={t("generation.reference.add")}
-              disabled={settingsDisabled}
+              disabled={settingsDisabled || referenceControls?.uploadDisabled}
               onClick={() => mentions.current?.openUpload()}
             >
               <CanvasIcon name="plus" size={16} />

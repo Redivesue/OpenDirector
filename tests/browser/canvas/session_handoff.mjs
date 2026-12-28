@@ -160,7 +160,7 @@ try {
       return { page: preview, root };
     };
 
-    const checkPromptReference = async (changeSource) => {
+    const openPromptPair = async () => {
       const { id } = await createProject("Prompt reference " + crypto.randomUUID().slice(0, 8));
       const snapshot = () => read("/api/creation/projects/" + id);
       const { page: owner } = await openEditor(base + "/projects/" + id);
@@ -180,19 +180,82 @@ try {
       const target = created.canvasItems.find(item => item.id === targetId);
       const spec = project => project.generationSpecs.find(item => item.id === target.binding.draftSpec.id);
       const { page: guest } = await openPreview(owner);
-      await guest.locator(`.react-flow__node[data-id="${target.id}"] .cw-text-display`).click();
-      const prompt = guest.locator(".cw-composer-dock .cw-prompt-input");
-      await prompt.click();
+      return { owner, guest, sourceId, targetId, snapshot, replaceSource, original, spec, created };
+    };
+
+    const holdFirstEdit = async (guest, trigger) => {
       const firstEdit = "**/edit-session/first-edit";
       const release = Promise.withResolvers();
       await guest.route(firstEdit, async route => {
         await release.promise;
         await route.continue();
       }, { times: 1 });
+      await Promise.all([guest.waitForRequest(firstEdit), trigger()]);
+      return release.resolve;
+    };
+
+    const checkStaleDelete = async () => {
+      const { owner, guest, sourceId, targetId, snapshot } = await openPromptPair();
+      const card = (page, nodeId) => page.locator(`.react-flow__node[data-id="${nodeId}"] .cw-text-display`);
+      await card(guest, sourceId).click();
+      const writes = [];
+      guest.on("request", request => {
+        if (request.method() === "POST" && request.url().endsWith("/commands")) writes.push(request.postDataJSON().type);
+      });
+      await guest.getByTestId("canvas-workspace").focus();
+      const release = await holdFirstEdit(guest, () => guest.keyboard.press("Delete"));
+      try {
+        await card(owner, targetId).click();
+        const prompt = owner.locator(".cw-composer-dock .cw-prompt-input");
+        await prompt.click();
+        await owner.keyboard.insertText("Keep ");
+        await prompt.press("@");
+        await owner.getByRole("option", { name: /Handoff node/ }).click();
+        await guest.locator(".react-flow__edge").waitFor({ state: "attached" });
+      } finally {
+        release();
+      }
+      const changed = locale === "zh-CN" ? "等待期间编辑对象已变化" : "The target changed while you were waiting";
+      await guest.getByText(changed).first().waitFor();
+      await guest.reload();
+      await guest.locator(".react-flow__edge").waitFor({ state: "attached" });
+      const saved = await snapshot();
+      assert.deepEqual(writes, []);
+      assert.equal(saved.canvasItems.find(item => item.id === sourceId).visible, true);
+      const [ref] = saved.references.filter(ref => ref.active);
+      assert.equal(ref.source.id, sourceId);
+      assert.equal(saved.generationSpecs.find(spec => spec.id === ref.targetSpecId).prompt, "Keep @Handoff node");
+      await guest.close();
+      await owner.close();
+      console.log("PASS", locale, "stale delete preserves the new reference and prompt after reload");
+    };
+
+    const checkPromptReference = async (changeSource) => {
+      const { owner, guest, sourceId, targetId, snapshot, replaceSource, original, spec, created } = await openPromptPair();
+      await guest.locator(`.react-flow__node[data-id="${targetId}"] .cw-text-display`).click();
+      const prompt = guest.locator(".cw-composer-dock .cw-prompt-input");
+      await prompt.click();
+      const dock = guest.locator(".cw-composer-dock");
+      const upload = dock.locator('input[type="file"]');
+      assert.equal(await upload.isDisabled(), true);
+      assert.equal(await dock.locator(".cw-reference-trigger").first().isDisabled(), true);
+      const puts = [];
+      guest.on("request", request => {
+        if (request.method() === "PUT") puts.push(request.url());
+      });
+      await prompt.evaluate(element => {
+        const clipboardData = new DataTransfer();
+        clipboardData.items.add(new File(["A new file"], "reference.txt", { type: "text/plain" }));
+        element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+      });
+      const hint = locale === "zh-CN" ? "上传参考文件前，请先点「在此编辑」。" : "Choose Edit in this window before uploading a reference file.";
+      await dock.getByText(hint).waitFor();
+      assert.deepEqual(puts, []);
+      assert.equal(await guest.locator('[data-edit-mode="preview"]').count(), 1);
       const line = locale === "zh-CN" ? "改写 " : "Rewrite ";
       let referenceId;
+      const release = await holdFirstEdit(guest, () => guest.keyboard.insertText(line));
       try {
-        await Promise.all([guest.waitForRequest(firstEdit), guest.keyboard.insertText(line)]);
         await prompt.press("@");
         await guest.getByRole("option", { name: /Handoff node/ }).click();
         const part = JSON.parse(await prompt.locator("[data-reference]").getAttribute("data-reference"));
@@ -203,7 +266,7 @@ try {
         if (changeSource) await replaceSource("A rainy night", original);
         assert.equal((await snapshot()).references.length, 0);
       } finally {
-        release.resolve();
+        release();
       }
       await guest.locator('[data-edit-mode="edit"]').waitFor();
       if (changeSource) {
@@ -449,6 +512,7 @@ try {
       await checkPromptReference(false);
       await checkPromptReference(true);
       await checkPreviewFrames();
+      await checkStaleDelete();
       const first = await createProject(`Handoff save ${locale} ${crypto.randomUUID().slice(0, 8)}`);
       let { page: a, editor: editorA } = await openEditor(`${base}/projects/${first.id}`);
       const partition = await partitionFor(a);
