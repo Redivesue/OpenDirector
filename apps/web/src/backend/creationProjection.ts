@@ -1238,8 +1238,25 @@ export class CreationProjection {
     if (hasCanvasDraft(this.client.id)) {
       while (this.client.hasPendingDeferredTexts()) await this.client.whenTextsReady();
     }
-    this.baseline = await this.read();
-    this.basis = this.client.snapshot;
+    return this.readBaseline();
+  }
+
+  async startWithText(id: string, text: string) {
+    if (!this.client.snapshot.canvasItems.length) {
+      const node = createNode("text");
+      await this.client.command("canvas.show", { item: {
+        id, projectId: this.client.id, kind: "text", title: node.data.title,
+        position: node.position, width: node.width, height: node.height,
+        binding: { role: "empty", manualText: text },
+      } });
+    }
+    return this.readBaseline();
+  }
+
+  private async readBaseline() {
+    const snapshot = this.client.snapshot;
+    this.baseline = await this.read(snapshot);
+    this.basis = snapshot;
     return this.baseline;
   }
 

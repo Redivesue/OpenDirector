@@ -474,9 +474,9 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
   useEffect(() => {
     if (!pendingCanvasEntry.current || !ready || backendCatalog.loading) return;
     pendingCanvasEntry.current = false;
-    if (workspaceMode !== "agent" || readOnly || canvasEntry.current) return;
+    if (workspaceMode !== "agent" || canvasEntry.current) return;
     void Promise.resolve(requestCanvasEntry()).then(allowed => {
-      if (allowed) changeWorkspaceMode("canvas");
+      if (allowed) changeWorkspaceMode("canvas", { preserveModelSetup: readOnly });
     });
   }, [ready, backendCatalog.loading, workspaceMode, readOnly]);
   const { viewChatResult, locateCanvasItem, placeDocument } = useChatResultLocation(rt, requestCanvasEntry);

@@ -42,13 +42,10 @@ import type { FlowNode, ServiceRun } from "./workspaceChrome.tsx";
 
 import { useWorkspaceStore } from "./state.ts";
 
-import type { HomeEntry } from "../../home/Home";
-
-export function useWorkspaceRuntime(entry?: HomeEntry): WorkspaceRuntime {
+export function useWorkspaceRuntime(enterCanvas: boolean, fromIdea: boolean): WorkspaceRuntime {
   const rt = useRef<WorkspaceRuntime | null>(null);
   if (!rt.current) rt.current = {} as WorkspaceRuntime;
   const runtime = rt.current;
-  const fromIdea = entry === "idea";
   const store = useWorkspaceStore(fromIdea);
   Object.assign(runtime, store);
   const {
@@ -124,7 +121,7 @@ export function useWorkspaceRuntime(entry?: HomeEntry): WorkspaceRuntime {
   })();
   const { notifications, notify, dismiss } = useCanvasNotifications();
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
-    needsFirstCanvasSetup() ? "agent" : fromIdea || entry === "blank" ? "canvas" : readWorkspaceMode());
+    needsFirstCanvasSetup() ? "agent" : enterCanvas ? "canvas" : readWorkspaceMode());
   const preferenceWarningShown = useRef(false);
   const changeWorkspaceMode: WorkspaceRuntime["changeWorkspaceMode"] = (mode, options) => {
     if (mode !== workspaceMode) {
