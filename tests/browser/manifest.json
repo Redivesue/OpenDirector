@@ -302,7 +302,7 @@
       "file": "canvas/home_creation.mjs",
       "previewSafe": true,
       "lanes": ["gate"],
-      "note": "Browse Home, retry an unsent idea, open a blank canvas and recover the prior project draft."
+      "note": "Browse Home, retry an unsent idea or text node, recover failed saves and resume a canvas after starting a blank project."
     },
     {
       "file": "canvas/workspace_modes.mjs",

@@ -6,15 +6,22 @@ import { getEditingState } from "../../backend/editSession";
 import { releaseBackendProject } from "../../backend/projects";
 import {
   createWorkspaceProject, lastWorkspaceProjectId, listWorkspaceProjects,
-  openWorkspaceProject, primeInitialWorkspace, workspaceProjectPath, type WorkspaceProject,
+  openWorkspaceProject, primeInitialWorkspace, workspaceProjection, workspaceProjectPath, type WorkspaceProject,
 } from "../../backend/workspace";
 import { tNow } from "../../i18n/messages";
 import { useT, type Translate } from "../../i18n/I18nProvider";
 import { projectDisplayName } from "../canvas/projectDisplayName";
+import { needsFirstCanvasSetup } from "../providers/ModelSetup";
 import HomePage from "./HomePage";
 
-export type HomeEntry = "idea" | "blank" | "existing";
-type Action = { kind: HomeEntry; id: string };
+type Creation = "idea" | "blank" | "text";
+export type HomeEntry = Creation | "existing" | "resume";
+type Action = { kind: HomeEntry; id: string; node?: { id: string; title: string; writeId: string } };
+
+function isCreation(kind: HomeEntry): kind is Creation {
+  return kind !== "existing" && kind !== "resume";
+}
+
 const draftKey = "opendirector.home.idea.v1";
 
 function defaultName(suffix: number) {
@@ -23,7 +30,10 @@ function defaultName(suffix: number) {
 
 function pendingCreation(): Action | null {
   const action = window.history.state?.homeCreation;
-  if ((action?.kind === "idea" || action?.kind === "blank") && typeof action.id === "string") return action;
+  if (typeof action?.id !== "string") return null;
+  if (action.kind === "idea" || action.kind === "blank") return action;
+  if (action.kind === "text" && typeof action.node?.id === "string" &&
+      typeof action.node.title === "string" && typeof action.node.writeId === "string") return action;
   return null;
 }
 
@@ -34,7 +44,7 @@ function readIdea() {
 
 async function openFromHome(action: Action, idea: string, t: Translate) {
   const { id, kind } = action;
-  if (kind !== "existing") {
+  if (isCreation(kind)) {
     const { projects, unreadable } = await listWorkspaceProjects({ fresh: true });
     if (!projects.some(p => p.id === id)) {
       const names = new Set([...projects, ...unreadable].map(p => p.name.toLowerCase()));
@@ -48,9 +58,18 @@ async function openFromHome(action: Action, idea: string, t: Translate) {
       await createWorkspaceProject(defaultName(index), id, index);
     }
   }
-  const document = await openWorkspaceProject({ id });
-  if (kind !== "idea") return document;
+  let document = await openWorkspaceProject({ id });
+  if (kind !== "idea" && kind !== "text") return document;
   try {
+    if (kind === "text") {
+      const entry = action.node;
+      if (!entry || getEditingState(id)?.mode !== "edit") throw new Error(t("home.canvasConflict"));
+      document = await workspaceProjection(id).startWithText(entry, idea);
+      const node = document.nodes.find(item => item.id === entry.id);
+      if (node?.type !== "text" || !node.data.backendAssetId || node.data.text !== idea)
+        throw new Error(t("home.canvasConflict"));
+      if (!needsFirstCanvasSetup()) return document;
+    }
     if (getEditingState(id)?.mode !== "edit") throw new Error(t("home.draftConflict"));
     const { conversation: stored, activeTurnId } = await conversation(id);
     if (activeTurnId) throw new Error(t("home.draftConflict"));
@@ -97,19 +116,23 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
   }
 
   async function enter(kind: HomeEntry, id = pending?.kind === kind ? pending.id : crypto.randomUUID()) {
-    if (running.current || (kind === "idea" && !idea.trim())) return;
+    const usesIdea = kind === "idea" || kind === "text";
+    if (running.current || (usesIdea && !idea.trim())) return;
     running.current = true;
     setBusy(true);
     setError("");
-    const action = { kind, id };
+    const action: Action = { kind, id };
+    if (kind === "text") action.node = pending?.id === id ? pending.node : {
+      id: crypto.randomUUID(), title: t("canvasNodes.kind.text"), writeId: crypto.randomUUID(),
+    };
     setPending(action);
     try {
-      if (kind !== "existing") {
+      if (isCreation(kind)) {
         window.history.replaceState({ ...window.history.state, homeCreation: action }, "");
       }
       const document = await openFromHome(action, idea, t);
       window.history.replaceState(null, "", workspaceProjectPath(id));
-      if (kind === "idea") changeIdea("");
+      if (usesIdea) changeIdea("");
       primeInitialWorkspace(document);
       onEnter(kind);
     } catch (reason) {
@@ -124,11 +147,12 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
     projects={projects} lastId={lastWorkspaceProjectId()} loading={loading}
     busy={busy} idea={idea} onIdeaChange={changeIdea}
     error={error || (!busy && pending ? t("home.resume") : "")}
-    canRetry={pending?.kind !== "idea" || !!idea.trim()}
-    onStartNew={pending && pending.kind !== "existing" && (pending.kind === "blank" || idea.trim())
+    initialCanvas={pending?.kind === "text"}
+    canRetry={(pending?.kind !== "idea" && pending?.kind !== "text") || !!idea.trim()}
+    onStartNew={pending && isCreation(pending.kind) && (pending.kind === "blank" || idea.trim())
       ? () => void enter(pending.kind, crypto.randomUUID()) : undefined}
-    onCreate={() => void enter("idea")} onBlank={() => void enter("blank")}
-    onOpen={id => void enter("existing", id)}
+    onCreate={mode => void enter(mode)} onBlank={() => void enter("blank")}
+    onOpen={(id, canvas) => void enter(canvas ? "resume" : "existing", id)}
     onRetry={() => {
       if (pending) void enter(pending.kind, pending.id);
       else { setError(""); setReload(value => value + 1); }
