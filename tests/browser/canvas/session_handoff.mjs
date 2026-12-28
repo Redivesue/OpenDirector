@@ -382,22 +382,20 @@ try {
 
       const sender = chat ? guest : owner;
       const pattern = chat ? "**/edit-session/first-edit" : "**/edit-session/handoffs/*/confirm";
-      const gate = Promise.withResolvers();
-      const block = async route => {
-        await gate.promise;
-        if (!route.request().failure()) await route.abort();
-      };
+      let held;
       await focus();
-      await sender.route(pattern, block);
+      await sender.route(pattern, route => { held = route; }, { times: 1 });
       try {
-        await Promise.all([sender.waitForRequest(pattern), guest.keyboard.insertText(line)]);
+        await guest.keyboard.insertText(line);
+        await until(() => Boolean(held), Boolean, kind + " request intercepted before reload");
         await guest.keyboard.insertText(suffix);
         assert.equal(await saved(), "");
         await guest.reload();
         await root.waitFor();
       } finally {
-        gate.resolve();
-        await sender.unrouteAll({ behavior: "wait" });
+        if (held) await held.abort().catch(error => {
+          if (!held.request().failure()) throw error;
+        });
       }
       await owner.locator(".cw-handoff-status").waitFor({ state: "hidden" });
       await recovery.waitFor();
