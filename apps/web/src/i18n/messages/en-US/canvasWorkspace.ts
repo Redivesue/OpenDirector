@@ -11,6 +11,7 @@ export const canvasWorkspace = {
   "home.unreadable": "Unavailable projects ({count})",
   "home.noProjects": "No projects yet",
   "home.rename": "Rename “{name}”",
+  "canvas.project.refreshFailed": "Could not refresh the project list. Retry to load the latest names.",
   "canvas.project.nameChanged": "The project name changed. Close this dialog and select the project again.",
   "home.title": "Home",
   "home.brand": "OpenDirector",

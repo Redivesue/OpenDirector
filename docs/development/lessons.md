@@ -56,6 +56,8 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 
 ## Recovery can overlap catalog operations
 
+- [PR #1460](https://github.com/ThinkFlowLab/OpenDirector/pull/1460) exposed two ways to misreport a saved rename. Drop the response and the first receipt read, then retry by command ID before checking for a stale title. Fail the list refresh separately and verify the new name remains visible. After another edit, renaming to the same target must use a fresh ID and the current revision.
+
 - [PR #898](https://github.com/ThinkFlowLab/OpenDirector/pull/898) reproduced duplicate names when a reader owned the rename journal but was still waiting for catalog access. Pause the reader there and race both create and rename with a case variant. Check the recovered receipt and catalog after reopening.
 - In the same PR, a conversion worker exited with a running task on disk. Check deletion from a second host before and after worker exit, with the editor lease released. Verify a live task still blocks deletion and an interrupted one is reported in both languages.
 

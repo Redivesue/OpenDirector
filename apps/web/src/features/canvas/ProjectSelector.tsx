@@ -601,8 +601,11 @@ export function ProjectSelector({
           hint={t("canvas.project.renameHint")}
           onClose={() => setRenameTarget(null)}
           onSubmit={async (nextName) => {
-            if (!readOnly) await onRenameProject(renameTarget, nextName);
-            await loadProjects();
+            if (readOnly) return;
+            await onRenameProject(renameTarget, nextName);
+            setProjects(items => items.map(item => item.id === renameTarget.id
+              ? { ...item, name: nextName, defaultNameIndex: undefined } : item));
+            void loadProjects().catch(() => setError(t("canvas.project.refreshFailed")));
           }}
         />
       )}

@@ -12,6 +12,7 @@ export const canvasWorkspace = {
   "home.unreadable": "无法读取的项目（{count}）",
   "home.noProjects": "还没有项目",
   "home.rename": "重命名「{name}」",
+  "canvas.project.refreshFailed": "项目列表刷新失败，请重试以查看最新名称。",
   "canvas.project.nameChanged": "项目名称已更改，请关闭对话框并重新选择项目。",
   "home.title": "首页",
   "home.brand": "OpenDirector",
