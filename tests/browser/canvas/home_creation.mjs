@@ -133,6 +133,7 @@ async function checkReference(path, item, text) {
   const token = prompt.locator("[data-reference]");
   assert.equal(JSON.parse(await token.getAttribute("data-reference")).nodeId, item.id);
   await waitForProject(path, project => project.references.some(r => r.active && r.source.id === item.id));
+  await page.getByText("已保存到本机", { exact: true }).waitFor({ state: "attached" });
   await verify();
   await page.reload();
   await page.locator(".react-flow__node-image").click();

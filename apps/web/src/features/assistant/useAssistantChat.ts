@@ -335,8 +335,10 @@ export function useAssistantChat(
   const onEnd = useRef(onTurnEnd);
   onEnd.current = onTurnEnd;
 
-  useLayoutEffect(() => watchPendingInput(projectId,
-    () => uploading.current || switching.current || !!staged.current || (submitting.current && !started)), [projectId, started]);
+  useLayoutEffect(() => watchPendingInput(
+    projectId,
+    () => !!editing || uploading.current || switching.current || !!staged.current || (submitting.current && !started),
+  ), [projectId, editing, started]);
   const canWrite = useRef(!readOnly);
   canWrite.current = !readOnly && !draftConflict && !staged.current;
   const refreshConversations = useCallback(async (saveDraft = false) => {

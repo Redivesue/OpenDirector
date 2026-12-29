@@ -2535,12 +2535,18 @@ test("assistant_revision", async () => {
       assert.equal(await previewPanel.locator(".cw-assistant-composer").evaluate(element => element.inert), false);
     });
 
+    const priorDraft = "保留下一镜的旁白";
+    await editor.fill(priorDraft);
     await editButton.click();
     await panel.getByText("正在编辑已停止的消息，发送后会作为新的尝试。", { exact: true }).waitFor();
     assert.equal(await editorText(), "第一版：海边短片");
+    await page.locator(".cw-home").click();
+    await page.getByText("请先完成当前编辑或等待保存完成，再切换项目。", { exact: true }).waitFor();
+    assert.equal(await editorText(), "第一版：海边短片");
 
     await panel.getByRole("button", { name: "取消编辑", exact: true }).click();
-    assert.equal(await editorText(), "");
+    assert.equal(await editorText(), priorDraft);
+    await until(() => api(path), value => value.draft === priorDraft, "Cancel restores the original draft");
     assert.equal(await panel.getByText("正在编辑已停止的消息，发送后会作为新的尝试。", { exact: true }).count(), 0);
 
     await editButton.click();
