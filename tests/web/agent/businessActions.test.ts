@@ -61,6 +61,14 @@ test("the action follows what the command did", () => {
   assert.equal(label(write("canvas show", "canvas.show", item("text"))), "新建文本 · Ship");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, position: { x: 0, y: 0 } })), "移动节点");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, title: "Ship", position: { x: 0, y: 0 } }, { targetName: "Ship" })), "移动节点 · Ship");
+  const resize = { itemId: ID, title: "Ship", width: 400 };
+  assert.equal(label(write("canvas update", "canvas.update", resize)), "调整节点大小 · Ship");
+  assert.equal(label(write("creation batch", "creation.batch", { operations: [{ type: "canvas.update", payload: resize }] })), "调整节点大小");
+  assert.equal(label(write("creation batch", "creation.batch", { operations: [{ type: "canvas.update", payload: { itemId: ID, title: "Ship" } }] })), "重命名节点");
+  for (const title of ["Ship  at", "船".repeat(230)]) {
+    const targetName = title.replace("  ", " ").slice(0, 200);
+    assert.equal(label(write("canvas update", "canvas.update", { ...resize, title }, { targetName })), `调整节点大小 · ${targetName}`);
+  }
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, width: 400 })), "调整节点大小");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, locked: true })), "调整节点");
   assert.equal(label(write("editor save", "editor.save", { document: { kind: "motion" } })), "修改动效");

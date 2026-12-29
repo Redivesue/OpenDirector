@@ -148,6 +148,7 @@ const TASK_ACTIONS: Record<string, BusinessAction> = {
 };
 
 const LOOKUPS = new Set<unknown>(["object.get", "receipt.get"]);
+const MAX_NAME = 200;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const values = (value: unknown): Values =>
@@ -179,6 +180,12 @@ function shown(call: ChatTool, item: Values): BusinessAction {
   return item.kind === "text" ? "text.create" : newNode(item.kind);
 }
 
+function renamed({ itemId, title, ...rest }: Values, current: string | undefined): boolean {
+  if (typeof title !== "string" || !title) return false;
+  if (current === undefined) return Object.keys(rest).length === 0;
+  return Array.from(title.replace(/\s+/g, " ").trim()).slice(0, MAX_NAME).join("") !== current;
+}
+
 function viewed(call: ChatTool): BusinessAction {
   const object = answer(call);
   if ("position" in object) return "node.view";
@@ -199,7 +206,7 @@ function typeAction(type: string, payload: Values, call: ChatTool): BusinessActi
     case "canvas.createGeneration":
       return newNode(item.kind);
     case "canvas.update":
-      if (payload.title && payload.title !== call.targetName) return "node.rename";
+      if (renamed(payload, call.targetName)) return "node.rename";
       if (payload.width || payload.height) return "node.resize";
       return payload.position ? "node.move" : "node.adjust";
     case "editor.create":
