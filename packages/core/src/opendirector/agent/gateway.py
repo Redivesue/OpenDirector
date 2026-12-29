@@ -319,7 +319,6 @@ class ToolGateway:
         self._targets = None
 
     async def target_name(self, name: str, arguments: dict[str, JsonValue]) -> str | None:
-        """Name the object a call acts on, as it is now. A label must never stop the call."""
         if self._targets is None:
             self._targets = CallTargets(self.business.projects, self.run.project_id)
         try:

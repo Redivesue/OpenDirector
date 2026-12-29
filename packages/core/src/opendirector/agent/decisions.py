@@ -223,7 +223,7 @@ class DecisionStore:
         if not self._file(directory).is_file():
             yield directory, None
             return
-        with self._open_store(project_id) as (_, directory, _, data):
+        with self._open_store(project_id, wait_for_publication=True) as (_, directory, _, data):
             yield directory, data
 
     @staticmethod

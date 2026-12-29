@@ -578,7 +578,7 @@ def test_task_for_turn_returns_none_for_missing_project_or_store(project):
     assert store.task_for_turn(pid, uuid4()) is None
 
 
-def test_a_read_during_a_publication_waits_instead_of_failing(project, task, monkeypatch):
+def test_a_call_during_a_publication_waits_instead_of_failing(project, task, monkeypatch):
     projects, pid, session = project
     store, tid = task
     journaled, resume = threading.Event(), threading.Event()
@@ -599,12 +599,15 @@ def test_a_read_during_a_publication_waits_instead_of_failing(project, task, mon
         try:
             assert journaled.wait(5)
             read = pool.submit(store.record_step_completion, pid, tid, 'cli:read', 'query', 'completed')
-            with pytest.raises(FutureTimeout):
-                read.result(0.2)
+            write = pool.submit(store.record_pre_write_failure, pid, tid, 'cli:write', {'commandId': str(uuid4()), 'type': 'canvas.hide'}, 'input', 'Stale')
+            for step in (read, write):
+                with pytest.raises(FutureTimeout):
+                    step.result(0.2)
         finally:
             resume.set()
         assert publication.result(5).status == 'applied'
         assert read.result(5) is None
+        assert write.result(5) is True
 
 
 def test_task_for_turn_rejects_storage_integrity_errors(tmp_path_factory):

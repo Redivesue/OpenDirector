@@ -167,10 +167,16 @@ function newNode(kind: unknown): BusinessAction {
   return kind === "image" || kind === "video" || kind === "audio" || kind === "group" ? `node.create.${kind}` : "node.create";
 }
 
-function restored(call: ChatTool, item: unknown): boolean {
-  const { expectedVersions } = call.arguments ?? {};
-  return call.targetName !== undefined
-    || Array.isArray(expectedVersions) && expectedVersions.some((version) => values(version).id === item);
+const listed = (list: unknown, id: unknown) =>
+  Array.isArray(list) ? list.map(values).find((entry) => id && entry.id === id) : undefined;
+
+function shown(call: ChatTool, item: Values): BusinessAction {
+  if (listed(call.arguments?.expectedVersions, item.id)) return "node.restore";
+  const change = call.status === "complete" ? listed(answer(call).changed, item.id) : undefined;
+  if (Number(change?.revision) > 1) return "node.restore";
+  const unsure = call.targetName !== undefined || call.arguments?.type === "creation.batch";
+  if (!change && unsure) return "node.show";
+  return item.kind === "text" ? "text.create" : newNode(item.kind);
 }
 
 function viewed(call: ChatTool): BusinessAction {
@@ -184,14 +190,14 @@ function viewed(call: ChatTool): BusinessAction {
 }
 
 function typeAction(type: string, payload: Values, call: ChatTool): BusinessAction | undefined {
-  const { id, kind } = values(payload.item);
+  const item = values(payload.item);
   switch (type) {
     case "object.get":
       return viewed(call);
     case "canvas.show":
-      return id && restored(call, id) ? "node.restore" : kind === "text" ? "text.create" : newNode(kind);
+      return shown(call, item);
     case "canvas.createGeneration":
-      return newNode(kind);
+      return newNode(item.kind);
     case "canvas.update":
       if (payload.title) return "node.rename";
       if (payload.width || payload.height) return "node.resize";
@@ -215,6 +221,16 @@ function typeAction(type: string, payload: Values, call: ChatTool): BusinessActi
 function mainCall(calls: readonly ChatTool[]): ChatTool {
   const steps = calls.filter((call) => !LOOKUPS.has(call.arguments?.type));
   return steps.filter((call) => call.arguments?.type).at(-1) ?? steps.at(-1) ?? calls.at(-1)!;
+}
+
+function savedStep(command: string, call: ChatTool): BusinessAction | undefined {
+  if (call.invocationId || command === "query" || command === "execute_command") return undefined;
+  const { type } = call.arguments ?? {};
+  if (type === "object.get") return viewed(call);
+  if (type === "receipt.get") return "receipt.view";
+  if (type === "asset.writeText" && command !== "asset write-text") return "text.save";
+  const reads = !Object.keys(call.arguments ?? {}).length && /^(node|motion)\./.test(find(COMMAND_ACTIONS, command) ?? "");
+  return reads ? "project.view" : undefined;
 }
 
 function businessAction(command: string, call: ChatTool): BusinessAction | undefined {
@@ -242,8 +258,7 @@ function objectName(action: BusinessAction, call: ChatTool, calls: readonly Chat
     const list = input[field];
     if (Array.isArray(list) && list.length > 1) return t(unit, { count: list.length });
   }
-  const current = action === "text.read" || action === "text.edit"
-    ? calls.find((step) => step.targetName !== undefined)?.targetName : call.targetName;
+  const current = (action === "text.read" || action === "text.edit" ? calls[0]! : call).targetName;
   const given = givenName(action, call);
   const name = action.endsWith(".rename") ? given || current : current ?? given;
   if (typeof name !== "string" || UUID.test(name.trim())) return "";
@@ -255,6 +270,8 @@ export function businessTitle(row: CommandRow, t: Translate): BusinessTitle | nu
   if (command === row.name && command !== "query" && command !== "execute_command") return null;
   const calls = row.calls ?? [row];
   const call = mainCall(calls);
+  const step = savedStep(command, call);
+  if (step) return { action: t(`assistant.action.${step}`), object: "" };
   const action = businessAction(command, call);
   return action ? { action: t(`assistant.action.${action}`), object: objectName(action, call, calls, t) } : null;
 }

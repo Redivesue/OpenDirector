@@ -29,6 +29,7 @@ export const assistantActions = {
   "assistant.action.node.create.video": "新建视频节点",
   "assistant.action.node.create.audio": "新建音频节点",
   "assistant.action.node.create.group": "新建分组",
+  "assistant.action.node.show": "显示到画布",
   "assistant.action.node.restore": "放回画布",
   "assistant.action.node.place": "添加到画布",
   "assistant.action.node.rename": "重命名节点",

@@ -9,7 +9,6 @@ MAX_NAME = 200
 
 
 def target_ids(tool, arguments):
-    """The project objects that can name a call, closest first. A list of several objects names none."""
     if not isinstance(arguments, dict):
         return []
     values = arguments.get('payload') if tool == 'execute_command' else arguments
@@ -31,7 +30,6 @@ def target_ids(tool, arguments):
 
 
 def object_names(snapshot):
-    """Map each project object to the name shown for it, empty when it has no name or several."""
     names = {}
 
     def add(identity, title):

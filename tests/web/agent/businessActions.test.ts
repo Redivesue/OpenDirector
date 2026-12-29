@@ -72,15 +72,24 @@ test("the action follows what the command did", () => {
 
 test("putting a hidden node back never reads as a new one", () => {
   const payload = { item: { id: ID, kind: "text", title: "Ship" } };
-  const other = JSON.stringify({ changed: [{ objectType: "canvas_item", id: "group", revision: 3 }] });
-  for (const status of ["running", "failed", "complete"] as const) {
-    assert.equal(label(write("canvas show", "canvas.show", payload, { status, targetName: "Ship" })), "放回画布 · Ship");
-    assert.equal(label(write("canvas show", "canvas.show", payload, { status, result: other })), "新建文本 · Ship");
-  }
-  assert.equal(label(call("canvas show", { type: "canvas.show", payload, expectedVersions: [{ id: ID }] })), "放回画布 · Ship");
+  const changed = (revision: number) =>
+    ({ result: JSON.stringify({ changed: [{ objectType: "canvas_item", id: "group", revision: 3 }, { objectType: "canvas_item", id: ID, revision }] }) });
+  const ship = { targetName: "Ship" };
+  const show = (extra: Partial<ChatTool>) => label(write("canvas show", "canvas.show", payload, extra));
   const batch = { type: "creation.batch", payload: { operations: [{ type: "canvas.show", payload }] } };
-  assert.equal(label(call("creation batch", { ...batch, expectedVersions: [{ id: ID }] })), "放回画布");
-  assert.equal(label(call("creation batch", batch)), "新建文本");
+  const versioned = { expectedVersions: [{ id: ID }] };
+  for (const status of ["running", "failed", "complete"] as const) {
+    assert.equal(label(call("canvas show", { type: "canvas.show", payload, ...versioned }, { status, ...ship })), "放回画布 · Ship");
+    assert.equal(label(call("creation batch", { ...batch, ...versioned }, { status })), "放回画布");
+    assert.equal(show({ status }), "新建文本 · Ship");
+  }
+  for (const status of ["running", "failed"] as const) {
+    assert.equal(show({ status, ...ship }), "显示到画布 · Ship");
+    assert.equal(label(call("creation batch", batch, { status })), "显示到画布");
+  }
+  assert.equal(show({ ...ship, ...changed(4) }), "放回画布 · Ship");
+  assert.equal(show({ ...ship, ...changed(1) }), "新建文本 · Ship");
+  assert.equal(label(call("creation batch", batch, changed(1))), "新建文本");
 });
 
 test("a task row says whether it reads, cancels or publishes", () => {
@@ -130,7 +139,8 @@ test("steps inside a command do not rename it", () => {
     write(command, "asset.writeText", { name: "text.md", text: "Line" }),
     call(command, { type: "object.get", objectId: "asset" }, { targetName: "text.md" }), ...last,
   ];
-  const labels = (calls: ChatTool[]) => calls.map((_, index) => label(...calls.slice(0, index + 1)));
+  const labels = (calls: ChatTool[]) => calls.map((_, index) =>
+    label(...calls.slice(0, index + 1).map((item) => ({ ...item, invocationId: "run" }))));
   const outline = { targetName: "Outline" };
   const update = steps("canvas text update", outline, write("canvas text update", "canvas.materialize", { itemId: ID }, outline));
   assert.deepEqual(new Set(labels(update)), new Set(["修改文本 · Outline"]));
@@ -138,7 +148,25 @@ test("steps inside a command do not rename it", () => {
   assert.deepEqual(new Set(labels(show)), new Set(["读取文本 · Outline"]));
   const create = steps("canvas text create", {}, write("canvas text create", "canvas.show", { item: { id: ID, kind: "text", title: "Outline" } }));
   assert.deepEqual(labels(create.slice(1)), ["新建文本", "新建文本", "新建文本 · Outline"]);
-  assert.equal(label(call("canvas move", { type: "object.get", objectId: ID }, { targetName: "Ship" })), "移动节点 · Ship");
+  const unknown = [call("canvas text show", { type: "object.get", objectId: ID }), ...show.slice(1)];
+  assert.deepEqual(new Set(labels(unknown).slice(1)), new Set(["读取文本"]));
+});
+
+test("a conversation saved before commands were grouped names each request by what it did", () => {
+  const node = { result: JSON.stringify({ id: ID, position: {} }) };
+  const steps: [string, Record<string, unknown>, Partial<ChatTool>, string][] = [
+    ["canvas create-generation", { type: "canvas.createGeneration", payload: { item: { kind: "image", title: "Ship" } } }, {}, "新建图片节点 · Ship"],
+    ["canvas create-generation", { type: "object.get", objectId: ID }, node, "查看节点"],
+    ["canvas text create", { type: "asset.writeText", payload: { name: "text.md", text: "Line" } }, {}, "保存文本"],
+    ["canvas text create", { type: "object.get", objectId: ID }, { result: JSON.stringify({ id: ID, fingerprint: "sha256:0" }) }, "查看素材"],
+    ["canvas text create", { type: "canvas.show", payload: { item: { id: ID, kind: "text", title: "Outline" } } }, {}, "新建文本 · Outline"],
+    ["canvas add-material", {}, {}, "查看项目"],
+    ["asset import", { type: "receipt.get", objectId: ID }, { status: "failed" }, "核对修改结果"],
+    ["asset import", { type: "artifact.publish", name: "script.md" }, {}, "导入素材 · script.md"],
+    ["motion render", { type: "object.get", objectId: ID }, { status: "failed" }, "查看项目内容"],
+  ];
+  const rows = commandRows(steps.map(([command, input, extra]) => call(command, input, extra)));
+  assert.deepEqual(rows.map((row) => toolLabel(row)), steps.map((step) => step[3]));
 });
 
 test("the progress line names the running command", () => {

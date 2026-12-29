@@ -29,6 +29,7 @@ export const assistantActions = {
   "assistant.action.node.create.video": "Create video node",
   "assistant.action.node.create.audio": "Create audio node",
   "assistant.action.node.create.group": "Create group",
+  "assistant.action.node.show": "Show on canvas",
   "assistant.action.node.restore": "Restore to canvas",
   "assistant.action.node.place": "Add to canvas",
   "assistant.action.node.rename": "Rename node",
