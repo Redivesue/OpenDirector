@@ -11,6 +11,8 @@ from generation_helpers import command, new_project, settled
 from opendirector.agent.tools import AgentTools
 from opendirector.application.creation.creation_generation import CreationGeneration
 from opendirector.domain.generation import GenerationError
+from opendirector.domain.input_rules import input_rules
+from opendirector.domain.projects import ProjectError
 from opendirector.domain.providers.opendev_magi import BASE, MODEL, PROTOCOL
 from opendirector.infrastructure.generation_results import GenerationResults
 from opendirector.infrastructure.model_configs import ModelConfigs
@@ -524,6 +526,77 @@ async def test_sand_creation_error_does_not_accept_an_id(tmp_path, status):
         assert calls == [('POST', '/compatible/ark/api/v3/contents/generations/tasks')]
     finally:
         await runner.close()
+
+
+@pytest.mark.anyio
+async def test_sand_magi_25_sends_its_wire_id_and_uses_its_own_limits(tmp_path, mp4):
+    project = new_project(tmp_path)
+    projects, pid, session = project
+    configs = ModelConfigs(tmp_path)
+    old, model = [configs.save('video', 'https://api.sandai.cn', name, API_KEY, protocol='sandai_magi')
+                  for name in (MODEL, 'magi-2-5')]
+    rules = configs.resolve(model['id'], 'video')
+    rules = input_rules({**rules, 'kind': 'video'})
+    assert [rules[key] for key in ('maxImages', 'maxVideos', 'maxAudios', 'maxPromptCharacters')] == [50, 10, 10, 20000]
+    runner = CreationGeneration(projects, configs)
+    submissions = []
+
+    def links(images, videos=0, audios=0):
+        return [{'kind': kind, 'url': f'https://assets.example.org/{index}.{suffix}'}
+                for kind, suffix, count in (('image', 'png', images), ('video', 'mp4', videos), ('audio', 'mp3', audios))
+                for index in range(count)]
+
+    def request(target, media, prompt='A sunrise'):
+        return command(project, target, prompt=prompt, parameters={
+            'videoMode': 'reference', 'durationSeconds': 4, 'referenceMediaUrls': media})
+
+    def wire(call):
+        if call.url.path == '/result.mp4':
+            return httpx.Response(200, content=mp4)
+        if call.method == 'POST':
+            submissions.append(json.loads(call.content))
+            return httpx.Response(200, json={'id': '123'})
+        return httpx.Response(200, json={'id': '123', 'status': 'succeeded',
+                                        'content': {'video_url': 'https://93.184.216.34/result.mp4'}})
+
+    runner.provider = GenerationProviders(runner.store, httpx.MockTransport(wire))
+    try:
+        for target, media, code in [
+            (old, links(11), 'higgsfield_reference_count'),
+            (model, links(51), 'sandai_25_reference_count'),
+            (model, links(0, 11), 'sandai_25_reference_count'),
+            (model, links(0, 0, 11), 'sandai_25_reference_count'),
+        ]:
+            receipt = runner.prepare(request(target, media), session=session)
+            assert receipt.status == 'rejected' and receipt.issues[0].code == code
+        for target, size in ((old, 15001), (model, 20001)):
+            assert runner.prepare(request(target, [], 'x' * size), session=session).status == 'rejected'
+        assert not projects.snapshot(pid).jobs
+        media, prompt = links(50, 10, 10), 'x' * 20000
+        receipt = await runner.execute(request(model, media, prompt), session=session)
+        assert receipt.status == 'accepted', receipt
+        await settled(runner)
+        assert projects.snapshot(pid).jobs[-1].status == 'succeeded'
+        sent, = submissions
+        assert sent['model'] == 'magi-2-5' and sent['content'][0] == {'type': 'text', 'text': prompt}
+        assert [part[part['type']]['url'] for part in sent['content'][1:]] == [link['url'] for link in media]
+    finally:
+        await runner.close()
+
+
+@pytest.mark.anyio
+async def test_magi_25_is_listed_for_sand_only(tmp_path):
+    from opendirector.integrations.model_capabilities import read_service_models
+
+    assert [item['id'] for item in await read_service_models({'protocol': 'sandai_magi'})] == ['magi-2', 'magi-2-5']
+    assert [item['id'] for item in await read_service_models({'protocol': PROTOCOL})] == ['magi-2']
+    for protocol, url, name, code in [
+        (PROTOCOL, BASE, 'magi-2-5', 'opendev_magi_model'),
+        ('sandai_magi', 'https://api.sandai.cn', 'magi-2.5', 'sandai_model'),
+    ]:
+        with pytest.raises(ProjectError) as error:
+            ModelConfigs(tmp_path).save('video', url, name, API_KEY, protocol=protocol)
+        assert error.value.code == code
 
 
 @pytest.mark.anyio
