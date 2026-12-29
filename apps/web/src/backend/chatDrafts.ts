@@ -311,7 +311,7 @@ export async function settleChatDraft(projectId: string): Promise<void> {
   }
 }
 
-export function flushChatDraft(projectId: string, { forSend = false } = {}): Promise<void> {
+export function flushChatDraft(projectId: string, { forSend = false, autoSave = false } = {}): Promise<void> {
   const draft = latest.get(projectId);
   if (!draft) return waitChatDraft(projectId);
   if (draft.conflict)
@@ -322,6 +322,7 @@ export function flushChatDraft(projectId: string, { forSend = false } = {}): Pro
       const { signal } = draft.session.controller;
       if (signal.aborted || (draft.submitted && !forSend)) return;
       const payload = draftOf(draft.value);
+      if (autoSave && !forSend && !draft.backup && JSON.stringify(payload) === JSON.stringify(draft.session.saved)) return;
       try {
         await saveChatDraft(projectId, payload, signal);
       } catch (error) {

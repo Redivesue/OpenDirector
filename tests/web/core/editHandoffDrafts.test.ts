@@ -45,6 +45,7 @@ const { installEditingState } = await import("../../../apps/web/src/backend/edit
 const { workspaceProjection } = await import("../../../apps/web/src/backend/workspace.ts");
 const { checkConflictChoices, setPendingRebase } = await import("../../../apps/web/src/features/canvas/workspace/canvasConflictStore.ts");
 const { prepareWorkspaceHandoff } = await import("../../../apps/web/src/features/canvas/workspace/editHandoff.ts");
+const { saveBeforeNavigation } = await import("../../../apps/web/src/features/canvas/workspace/saveBeforeNavigation.ts");
 const { translate } = await import("../../../apps/web/src/i18n/messages.ts");
 
 const conversation = (projectId: string, extra: Record<string, unknown> = {}) => ({
@@ -788,6 +789,8 @@ function runtimeFor(
 ) {
   return {
     ready: true,
+    t: (key: string) => key,
+    invalidateScheduledAutosave() {},
     switching: false,
     projectRenaming: false,
     interacting: false,
@@ -804,6 +807,54 @@ function runtimeFor(
     ...overrides,
   } as any;
 }
+
+test("navigation waits for the final canvas and draft even when the canvas changes during a draft write", async (t) => {
+  const id = crypto.randomUUID();
+  const first = document(id);
+  const last = { ...first, nodes: [createNode("text")] };
+  const snapshots: CanvasDocument[] = [];
+  const rt = runtimeFor(id, first, {
+    persist: async (snapshot: CanvasDocument) => {
+      snapshots.push(snapshot);
+      return true;
+    },
+  });
+  installEditingState(id, { mode: "edit" });
+  const saved = conversation(id);
+  primeChatDraft(id, saved);
+  rememberChat(id, { ...saved, draft: "before switching" });
+  const request = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.ok(url.endsWith(`/${id}/assistant/draft`));
+    assert.equal(JSON.parse(String(init.body)).draft, "before switching");
+    rt.historyRef.current.present = last;
+    return Response.json({});
+  });
+  await saveBeforeNavigation(rt);
+  assert.deepEqual(snapshots, [first, last]);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(chatDraftDirty(id), false);
+});
+
+test("navigation protects unfinished edits, failed saves and lost leases while previews never write", async () => {
+  const id = crypto.randomUUID();
+  installEditingState(id, { mode: "edit" });
+  const rt = runtimeFor(id, document(id), { persist: () => assert.fail("unexpected save") });
+  rt.historyRef.current.transaction = rt.historyRef.current.present;
+  await assert.rejects(saveBeforeNavigation(rt), /switchPendingInput/);
+  rt.historyRef.current.transaction = null;
+  rt.editorSaving.current = true;
+  await assert.rejects(saveBeforeNavigation(rt), /switchPendingInput/);
+  rt.editorSaving.current = false;
+  rt.persist = async () => false;
+  await assert.rejects(saveBeforeNavigation(rt), /switchSaveFailed/);
+  rt.persist = async () => {
+    installEditingState(id, { mode: "preview" });
+    return true;
+  };
+  await assert.rejects(saveBeforeNavigation(rt), /switchSaveFailed/);
+  rt.persist = () => assert.fail("preview must remain read only");
+  await saveBeforeNavigation(rt);
+});
 
 test("finishing one pending input cannot release another save or the assistant", async () => {
   const { watchPendingInput, hasPendingInput } = await import("../../../apps/web/src/backend/editSession.ts");

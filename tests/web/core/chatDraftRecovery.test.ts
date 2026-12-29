@@ -27,6 +27,36 @@ function conversation(draft: string): Conversation {
   };
 }
 
+test("a delayed autosave skips a navigation save but preserves edits made while saving", async (t) => {
+  const project = crypto.randomUUID();
+  const saved = conversation("initial");
+  const writes: string[] = [];
+  const sent = deferred();
+  const release = deferred();
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    writes.push(JSON.parse(String(init.body)).draft);
+    sent.resolve();
+    await release.promise;
+    return Response.json({});
+  });
+  primeChatDraft(project, saved);
+  await flushChatDraft(project, { autoSave: true });
+  assert.deepEqual(writes, []);
+  rememberChat(project, { ...saved, draft: "first" });
+  const navigation = flushChatDraft(project);
+  await sent.promise;
+  const delayed = flushChatDraft(project, { autoSave: true });
+  release.resolve();
+  await Promise.all([navigation, delayed]);
+  assert.deepEqual(writes, ["first"]);
+  rememberChat(project, { ...saved, draft: "second" });
+  const update = flushChatDraft(project);
+  rememberChat(project, { ...saved, draft: "first" });
+  await Promise.all([update, flushChatDraft(project, { autoSave: true })]);
+  assert.deepEqual(writes, ["first", "second", "first"]);
+  assert.equal(chatDraftDirty(project), false);
+});
+
 test("a queued save and a stale submission never replace or clear the latest draft on reload", async (t) => {
   const project = crypto.randomUUID();
   const saved = conversation("server");

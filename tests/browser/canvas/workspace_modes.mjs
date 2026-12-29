@@ -859,6 +859,8 @@ try {
     const downloaded = await page.request.get(`${base}/api${root}/assets/${assets[0].id}/content`, { headers });
     assert.ok(downloaded.ok());
     assert.deepEqual(await downloaded.body(), bytes);
+    await until(state, value => value.canvasItems.some(item =>
+      item.binding?.objectRef?.assetId === assets[0].id), `canvas item for ${name}`);
     assert.equal(fileChoosers, choosersBefore + 1, "no second chooser opens before the upload completes");
   }
   // Exercise the desktop project's sidebar alongside the same chat components.

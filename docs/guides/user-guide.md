@@ -12,6 +12,10 @@ On Home, switch to **Canvas** to open a project card or start a blank canvas. Bo
 
 The **Open a canvas** cards show a recent visible image or video frame, then fall back to media imported into the project. They only read files stored in the project. If no preview is available, the card shows a canvas icon and still opens the project.
 
+The web app keeps **Home** pinned in the top bar. Select a project to open a tab or return to its existing tab. The × closes the tab and leaves the project in **Projects**. Closing the active tab selects its right neighbor, then its left neighbor if needed. Closing the last tab returns you to Home. Switching languages changes how default project names appear. Names you choose stay as written.
+
+With two or more projects open, select **Search tabs** in the top bar. Search by title, episode number or several words separated by spaces. The list prioritizes recent projects while the tabs stay in place. Select **Back to** and the displayed project name to return to the previous project. Select it again to alternate between the two. Accepted image and video jobs continue while you work in another project. Return to see progress and results.
+
 In the editor, **Switch project** accepts the same names and codes. Only automatic names change with the interface language. A name you enter stays as written.
 
 Type `@` in an image prompt to reference a script node, even after reopening the project. Open **Canvas** in the sidebar (top bar on narrow screens) to start fresh or resume a project under **Continue editing**. The last project opened in this browser is listed first.

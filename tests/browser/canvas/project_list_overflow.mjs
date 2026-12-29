@@ -54,6 +54,12 @@ try {
   await page.locator('.cw-project-list[aria-busy="false"]').waitFor();
   assert.equal(await search.inputValue(), "Listed 01");
   await search.fill("");
+  for (const [width, height] of [[1280, 600], [1440, 900], [420, 760]]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator(".cw-project-dropdown").boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height,
+      "The entire menu must remain inside the workspace");
+  }
   const outside = await page.evaluate(() => {
     const menu = document.querySelector(".cw-project-dropdown").getBoundingClientRect();
     return [...document.querySelectorAll(".cw-project-dropdown > :not(.cw-project-actions)")]

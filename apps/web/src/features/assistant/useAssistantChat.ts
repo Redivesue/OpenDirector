@@ -197,6 +197,7 @@ export function useAssistantChat(
   open: boolean,
   readOnly = false,
   firstEdit?: import("../canvas/workspace/firstEdit.ts").FirstEdit,
+  switchingProject = false,
 ) {
   const [unapplied, setUnapplied] = useState(() => readFirstEditText(projectId, "Chat"));
   const [copyFailed, setCopyFailed] = useState(false);
@@ -335,7 +336,7 @@ export function useAssistantChat(
   onEnd.current = onTurnEnd;
 
   useLayoutEffect(() => watchPendingInput(projectId,
-    () => uploading.current || switching.current || !!staged.current), [projectId]);
+    () => uploading.current || switching.current || !!staged.current || (submitting.current && !started)), [projectId, started]);
   const canWrite = useRef(!readOnly);
   canWrite.current = !readOnly && !draftConflict && !staged.current;
   const refreshConversations = useCallback(async (saveDraft = false) => {
@@ -554,10 +555,10 @@ export function useAssistantChat(
     if (loaded && !readOnly && !draftConflict) rememberChat(projectId, value);
     setMemoryOnly(loaded && chatDraftMemoryOnly(projectId));
   }, [projectId, loaded, value, readOnly, draftConflict]);
-  const saveDraft = useCallback(async () => {
+  const saveDraft = useCallback(async (autoSave = false) => {
     const draft = current.current;
     try {
-      await flushChatDraft(projectId);
+      await flushChatDraft(projectId, { autoSave });
       if (alive.current && canWrite.current && draft.conversationId === current.current.conversationId) {
         setDraftError("");
         setMemoryOnly(chatDraftMemoryOnly(projectId));
@@ -567,14 +568,14 @@ export function useAssistantChat(
         setDraftError(errorMessage(reason));
     }
   }, [projectId]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (
-      readOnly || !loaded || draftConflict ||
+      switchingProject || readOnly || !loaded || draftConflict ||
       !runtimes.some((item) => item.id === (value.runtime ?? "default"))
     )
       return;
     const timer = window.setTimeout(() => {
-      if (!isHandoffLocked(projectId)) void saveDraft();
+      if (!isHandoffLocked(projectId)) void saveDraft(true);
     }, 180);
     return () => clearTimeout(timer);
   }, [
@@ -594,12 +595,13 @@ export function useAssistantChat(
     value.harnessModels,
     runtimes,
     readOnly,
+    switchingProject,
     draftConflict,
     saveDraft,
   ]);
 
   useEffect(() => {
-    if (!loaded || !catalog.connected || sending) return;
+    if (switchingProject || !loaded || !catalog.connected || sending) return;
     setValue((saved) => {
       const previous = separateApiModelSelection(saved, catalog.models);
       const selections = { ...previous.modelSelections };
@@ -633,7 +635,7 @@ export function useAssistantChat(
       }
       return changed ? { ...previous, modelSelections: selections, automaticImageSelection } : previous;
     });
-  }, [projectId, loaded, catalog.connected, catalog.models, catalog.generationModels, sending]);
+  }, [projectId, loaded, catalog.connected, catalog.models, catalog.generationModels, sending, switchingProject]);
 
   const agent = catalog.models.find(
     (model) =>
