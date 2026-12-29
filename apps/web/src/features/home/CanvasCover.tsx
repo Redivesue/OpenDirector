@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { backgroundRead, sessionFetch } from "../../backend/api";
+import { coverRead, sessionFetch } from "../../backend/api";
 import { creationPath } from "../../backend/creationClient";
 
 export function CanvasCover({ projectId }: { projectId: string }) {
@@ -9,7 +9,7 @@ export function CanvasCover({ projectId }: { projectId: string }) {
     const controller = new AbortController();
     const { signal } = controller;
     let url: string | undefined;
-    void backgroundRead(async () => {
+    void coverRead(async () => {
       const response = await sessionFetch(`${creationPath(projectId)}/cover`, { signal });
       if (response.status !== 200 || !response.headers.get("Content-Type")?.startsWith("image/")) return;
       const blob = await response.blob();
