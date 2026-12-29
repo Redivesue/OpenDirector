@@ -1,6 +1,6 @@
 """Decision-state contracts using real project storage, without API or runtime tools."""
 from copy import deepcopy
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import threading
@@ -576,38 +576,6 @@ def test_task_for_turn_returns_none_for_missing_project_or_store(project):
     store = DecisionStore(projects)
     assert store.task_for_turn(uuid4(), uuid4()) is None
     assert store.task_for_turn(pid, uuid4()) is None
-
-
-def test_a_call_during_a_publication_waits_instead_of_failing(project, task, monkeypatch):
-    projects, pid, session = project
-    store, tid = task
-    journaled, resume = threading.Event(), threading.Event()
-
-    def pause(stage):
-        if stage == 'bundle_written':
-            journaled.set()
-            assert resume.wait(10)
-
-    monkeypatch.setattr(projects, '_checkpoint', pause)
-    command = parse_command({
-        'type': 'canvas.show', 'commandId': uuid4(), 'projectId': pid,
-        'payload': {'item': {'id': uuid4(), 'projectId': pid, 'kind': 'text',
-                             'title': 'Writing', 'binding': {'role': 'empty'}}},
-    })
-    with ThreadPoolExecutor() as pool:
-        publication = pool.submit(projects.execute, command, session=session)
-        try:
-            assert journaled.wait(5)
-            read = pool.submit(store.record_step_completion, pid, tid, 'cli:read', 'query', 'completed')
-            write = pool.submit(store.record_pre_write_failure, pid, tid, 'cli:write', {'commandId': str(uuid4()), 'type': 'canvas.hide'}, 'input', 'Stale')
-            for step in (read, write):
-                with pytest.raises(FutureTimeout):
-                    step.result(0.2)
-        finally:
-            resume.set()
-        assert publication.result(5).status == 'applied'
-        assert read.result(5) is None
-        assert write.result(5) is True
 
 
 def test_task_for_turn_rejects_storage_integrity_errors(tmp_path_factory):

@@ -199,7 +199,7 @@ function typeAction(type: string, payload: Values, call: ChatTool): BusinessActi
     case "canvas.createGeneration":
       return newNode(item.kind);
     case "canvas.update":
-      if (payload.title) return "node.rename";
+      if (payload.title && payload.title !== call.targetName) return "node.rename";
       if (payload.width || payload.height) return "node.resize";
       return payload.position ? "node.move" : "node.adjust";
     case "editor.create":
@@ -225,12 +225,12 @@ function mainCall(calls: readonly ChatTool[]): ChatTool {
 
 function savedStep(command: string, call: ChatTool): BusinessAction | undefined {
   if (call.invocationId || command === "query" || command === "execute_command") return undefined;
-  const { type } = call.arguments ?? {};
+  const { type, referenceIds } = call.arguments ?? {};
   if (type === "object.get") return viewed(call);
   if (type === "receipt.get") return "receipt.view";
   if (type === "asset.writeText" && command !== "asset write-text") return "text.save";
   const reads = !Object.keys(call.arguments ?? {}).length && /^(node|motion)\./.test(find(COMMAND_ACTIONS, command) ?? "");
-  return reads ? "project.view" : undefined;
+  return reads || !type && referenceIds ? "project.view" : undefined;
 }
 
 function businessAction(command: string, call: ChatTool): BusinessAction | undefined {

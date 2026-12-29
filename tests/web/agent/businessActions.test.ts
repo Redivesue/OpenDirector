@@ -60,6 +60,7 @@ test("the action follows what the command did", () => {
   assert.equal(label(write("canvas create-generation", "canvas.createGeneration", item("text"))), "新建节点 · Ship");
   assert.equal(label(write("canvas show", "canvas.show", item("text"))), "新建文本 · Ship");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, position: { x: 0, y: 0 } })), "移动节点");
+  assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, title: "Ship", position: { x: 0, y: 0 } }, { targetName: "Ship" })), "移动节点 · Ship");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, width: 400 })), "调整节点大小");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, locked: true })), "调整节点");
   assert.equal(label(write("editor save", "editor.save", { document: { kind: "motion" } })), "修改动效");
@@ -161,6 +162,8 @@ test("a conversation saved before commands were grouped names each request by wh
     ["canvas text create", { type: "object.get", objectId: ID }, { result: JSON.stringify({ id: ID, fingerprint: "sha256:0" }) }, "查看素材"],
     ["canvas text create", { type: "canvas.show", payload: { item: { id: ID, kind: "text", title: "Outline" } } }, {}, "新建文本 · Outline"],
     ["canvas add-material", {}, {}, "查看项目"],
+    ["canvas create-generation", { referenceIds: [ID] }, {}, "查看项目"],
+    ["video trim", { referenceIds: [ID] }, { status: "failed" }, "查看项目"],
     ["asset import", { type: "receipt.get", objectId: ID }, { status: "failed" }, "核对修改结果"],
     ["asset import", { type: "artifact.publish", name: "script.md" }, {}, "导入素材 · script.md"],
     ["motion render", { type: "object.get", objectId: ID }, { status: "failed" }, "查看项目内容"],
