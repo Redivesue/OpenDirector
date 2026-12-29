@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesProjectLabel, projectLabels } from "../../../apps/web/src/features/canvas/projectLabels.ts";
+import { matchesProjectLabel, projectLabels, queryAfterRename } from "../../../apps/web/src/features/canvas/projectLabels.ts";
 
 function item(id: string, displayName: string, path = "/private/owner/" + id) {
   return { project: { id, name: "original", path }, displayName };
@@ -47,6 +47,18 @@ test("search includes the folder label and excludes its parent path", () => {
   assert.ok(matchesProjectLabel("Pilot", labels.get("a"), "north PILOT"));
   assert.ok(!matchesProjectLabel("Pilot", labels.get("a"), "owner"));
   assert.ok(!matchesProjectLabel("Pilot", labels.get("b"), "north PILOT"));
+});
+
+test("a rename keeps matching folder or code searches and drops labels that no longer apply", () => {
+  const folders = [item("a", "Pilot", "/work/North"), item("b", "Pilot", "/work/South")];
+  assert.equal(queryAfterRename(folders, "a", "PILOT", "  north PiLot "), "  north PiLot ");
+  assert.equal(queryAfterRename(folders, "a", "Final", "North"), "Final");
+
+  const codes = [item("abcd1234", "Pilot"), item("ef567890", "Pilot")];
+  assert.equal(queryAfterRename(codes, "abcd1234", "PILOT", "＃ａｂｃｄ"), "＃ａｂｃｄ");
+  assert.equal(queryAfterRename(codes, "abcd1234", "Final", "#ABCD"), "Final");
+  assert.equal(queryAfterRename(codes, "abcd1234", "Pilot 2", "pilot"), "pilot");
+  assert.equal(projectLabels(codes).get("abcd1234"), "#ABCD");
 });
 
 test("folder labels must stay distinguishable under the same normalization used by search", () => {

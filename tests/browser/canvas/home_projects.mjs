@@ -326,6 +326,31 @@ try {
   assert.equal(await canvasSearch.inputValue(), prefix);
   assert.equal(await cards.count(), 13);
   await movedCard.locator(".od-library-rename:focus").waitFor();
+  await canvasSearch.fill(english);
+  const literal = page.locator('.od-library-item[data-project-id="' + literalId + '"]');
+  const literalCode = await literal.locator(".od-project-label").innerText();
+  const query = literalCode.toLowerCase();
+  const renameLiteral = async title => {
+    await literal.locator(".od-library-rename").click();
+    await name.fill(title);
+    await name.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal((await api(catalog + "/" + literalId)).project.name, title);
+  };
+  for (const [field, title] of [[canvasSearch, english.toUpperCase()], [search, english]]) {
+    if (field === search) await shortcuts.locator(".od-project-tab").click();
+    await field.fill(query);
+    await renameLiteral(title);
+    assert.equal(await field.inputValue(), query);
+    await literal.locator(".od-library-rename:focus").waitFor();
+    assert.equal(await literal.locator(".od-project-label").innerText(), literalCode);
+    assert.equal(await page.locator(".od-library-item").count(), 1);
+  }
+  const unique = prefix + " Solo";
+  await renameLiteral(unique);
+  assert.equal(await search.inputValue(), unique);
+  await literal.getByText(unique, { exact: true }).waitFor();
+  assert.equal(await literal.locator(".od-project-label").count(), 0);
   assert.deepEqual(errors, []);
   console.log({ first, other, changed, count });
 } finally {

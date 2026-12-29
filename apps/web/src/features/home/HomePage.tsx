@@ -10,8 +10,8 @@ import coffee from "./coffee.webp";
 import story from "./story.webp";
 import travel from "./travel.webp";
 import { CanvasStarts } from "./CanvasStarts";
-import { matchesProjectLabel, projectLabels, withProjectLabel } from "../canvas/projectLabels";
-import { matchesProjectName, projectDisplayName, sortedProjectNames } from "../canvas/projectDisplayName";
+import { matchesProjectLabel, projectLabels, queryAfterRename, withProjectLabel } from "../canvas/projectLabels";
+import { projectDisplayName, sortedProjectNames } from "../canvas/projectDisplayName";
 import "./HomePage.css";
 
 interface HomePageProps {
@@ -121,10 +121,12 @@ export default function HomePage({
     if (name === projectDisplayName(t, project.name, project.defaultNameIndex)) return;
     await onRename(project, name);
     setRenamedId(project.id);
-    if (workspace && canvasQuery && !matchesProjectName(name, canvasQuery)) setCanvasQuery(name);
-    if (page === "projects" && !matchesProjectName(name, library.query)) {
-      setLibrary({ ...library, query: name, limit: initialLibraryView.limit });
-    }
+    if (page === "home") return;
+    const current = workspace ? canvasQuery : library.query;
+    const query = queryAfterRename(ordered, project.id, name, current);
+    if (query === current) return;
+    if (workspace) setCanvasQuery(query);
+    else setLibrary({ ...library, query, limit: initialLibraryView.limit });
   }
 
   function fillExample(text: string) {

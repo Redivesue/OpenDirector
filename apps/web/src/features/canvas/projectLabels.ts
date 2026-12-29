@@ -11,6 +11,14 @@ export function matchesProjectLabel(displayName: string, label: string | undefin
   return matchesProjectName(label ? `${displayName} ${label}` : displayName, query);
 }
 
+export function queryAfterRename(items: readonly Item[], id: string, name: string, query: string) {
+  if (matchesProjectName(name, query)) return query;
+  const updated = items.map(item => item.project.id === id
+    ? { project: { ...item.project, name, defaultNameIndex: undefined }, displayName: name }
+    : item);
+  return matchesProjectLabel(name, projectLabels(updated).get(id), query) ? query : name;
+}
+
 function directoryLabel({ path, id, name }: WorkspaceProject) {
   const leaf = path.split(/[\\/]/).filter(Boolean).at(-1)?.trim();
   if (!leaf || leaf.length > 16) return undefined;
