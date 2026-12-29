@@ -195,6 +195,31 @@ test("an operation id that the command line already contains proves nothing", ()
   assert.deepEqual(names([attempt, ran(line, [run]), run]), ["bash", "opendirector asset import"]);
 });
 
+test("the start of a result that the command line already prints proves nothing", () => {
+  const result = JSON.stringify({ kind: "node", text: `the "same" scene ${"again ".repeat(60)}`, revision: 3 }, null, 2);
+  const run = call("a", UPDATE, { result });
+  const start = result.slice(0, 200);
+  for (const printed of [start, JSON.stringify(start).slice(1, -1)]) {
+    const skipped = terminal(`printf '${printed}'; true || ${UPDATE} --id 1`, { result: output(start) });
+    assert.deepEqual(names([skipped, run]), ["bash", UPDATE]);
+  }
+  assert.deepEqual(names([terminal(`${UPDATE} --id 1 | head -c 200`, { result: output(start) }), run]), [UPDATE]);
+});
+
+test("a command line that prints its own text is matched by request id only", () => {
+  const result = JSON.stringify({ kind: "node", text: "the same scene ".repeat(20), revision: 3 }, null, 2);
+  const run = call("a", UPDATE, { result });
+  const failed = call("b", UPDATE, { status: "failed", error: "The text changed since it was read." });
+  for (const step of ["cat node.json", 'printf "{\\n  \\"kind\\""', "echo $NODE"]) {
+    for (const command of [`${step}; true || ${UPDATE} --id 1`, `${step} && ${UPDATE} --id 1`]) {
+      assert.deepEqual(names([terminal(command, { result: output(result) }), run]), ["bash", UPDATE], command);
+      assert.deepEqual(names([ran(command, [run]), run]), [UPDATE], command);
+    }
+    const attempt = terminal(`${step} && ${UPDATE} --id 1`, { status: "failed", result: output(failed.error!) });
+    assert.deepEqual(names([attempt, failed]), ["bash", UPDATE], step);
+  }
+});
+
 test("a shortened read result still identifies the only run of its command", () => {
   const result = JSON.stringify({ id: "a".repeat(36), revision: 3, text: "scene ".repeat(80) }, null, 2);
   const read = call("a", UPDATE, { result });
@@ -240,6 +265,24 @@ test("the same command line run again folds only when its output proves which ru
   assert.deepEqual(names([shell(b.result!), a, shell(a.result!), b]), apart);
   assert.deepEqual(names([shell("done"), a, shell("done"), b]), apart);
   assert.deepEqual(names([ran(line, [a]), a, shell(b.result!), b]), [UPDATE, UPDATE]);
+});
+
+test("a wait whose jobs did not all succeed fails like the command does", () => {
+  const name = "opendirector job wait";
+  const wait = (statuses: Record<string, number>, settled = true) => call("a", name, {
+    arguments: { type: "job.status" }, waitOutcome: { kind: "job.status", settled, satisfied: settled, statuses },
+    result: JSON.stringify({ jobs: [{ id: "00000000-0000-4000-8000-00000000000a", statuses }] }, null, 2),
+  });
+  const shown = (...calls: ChatTool[]) => toolDisplayStatus(commandRows(calls)[0]!);
+  for (const state of ["failed", "cancelled", "interrupted"]) {
+    assert.equal(shown(wait({ queued: 1 }, false), wait({ succeeded: 1, [state]: 1 })), "failed", state);
+  }
+  assert.equal(shown(wait({ succeeded: 2 })), "complete");
+  assert.equal(shown(wait({ failed: 1, running: 1 }, false)), "unsettled");
+  assert.equal(shown({ ...wait({ failed: 1 }), name: "opendirector job status" }), "complete");
+  const failed = wait({ failed: 1 });
+  const [row, ...rest] = commandRows([terminal(`${name} --id 1`, { status: "failed", result: output(failed.result!) }), failed]);
+  assert.deepEqual([rest.length, row!.status, !!row!.terminal], [0, "failed", true]);
 });
 
 test("a long quoted argument is read in linear time", () => {
