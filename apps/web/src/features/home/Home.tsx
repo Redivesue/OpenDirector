@@ -159,6 +159,7 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
       }
     }}
     lastId={lastWorkspaceProjectId()} loading={loading}
+    openingId={busy ? pending?.id : undefined}
     busy={busy} idea={idea} onIdeaChange={changeIdea}
     error={catalogError ? (catalog ? t("canvas.project.refreshFailed") : catalogError) : error || (!busy && pending ? t("home.resume") : "")}
     initialCanvas={pending?.kind === "text"}
