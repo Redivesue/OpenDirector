@@ -405,7 +405,7 @@ try {
   const updated = '{"status": "applied", "revision": 2}';
   await render(message([
     { id: "deepseek:1", name: "bash", status: "complete", textOffset: Array.from(prefix).length, arguments: { command: "opendirector canvas text update --id 1 | head" }, result: JSON.stringify({ code: 0, out: updated }) },
-    step(1, "object.get"), step(2, "canvas.update", { result: updated, targetName: "Outline" }), step(3, "object.get", { status: "failed", error: "Gone", tolerated: true }),
+    step(1, "object.get", { targetName: "Outline" }), step(2, "canvas.update", { result: updated, targetName: "Outline" }), step(3, "object.get", { status: "failed", error: "Gone", tolerated: true }),
     step(4, "object.get", { name: "opendirector canvas text show", invocationId: "run-2", commandHash: "00000000", status: "failed", error: "Not found" }),
     step(1, "object.get", { invocationId: "run-3", commandHash: "11111111" }), step(2, "canvas.update", { invocationId: "run-3", commandHash: "11111111" }),
   ]));
