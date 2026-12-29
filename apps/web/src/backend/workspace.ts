@@ -86,6 +86,9 @@ const readWorkspaceNavigation = () =>
 
 export const peekProjectCatalog = () => peekCached<WorkspaceProjectList>(PROJECTS_KEY);
 
+export const listWorkspaceNavigation = () =>
+  cachedRequest(NAVIGATION_KEY, readWorkspaceNavigation);
+
 export const peekWorkspaceProjects = () =>
   peekProjectCatalog() ??
   peekCached<WorkspaceProjectList>(NAVIGATION_KEY);

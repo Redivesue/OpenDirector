@@ -7,8 +7,10 @@ import { ProjectNameDialog } from "./ProjectNameDialog";
 import {
   cleanupUnreadableWorkspaceProjects,
   invalidateWorkspaceProjects,
+  listWorkspaceNavigation,
   listWorkspaceProjects,
   peekProjectCatalog,
+  peekWorkspaceProjects,
   projectDeleteMode,
   workspaceProjectPath,
   type UnreadableWorkspaceProject,
@@ -136,8 +138,9 @@ export function ProjectSelector({
       });
     return () => { active = false; };
   }, [deleteTarget, cleanupOpen]);
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (isActive: () => boolean = () => true) => {
     const result = await listWorkspaceProjects();
+    if (!isActive()) return;
     setProjects(result.projects);
     setUnreadable(result.unreadable);
     setError(result.warnings.join("\n"));
@@ -202,20 +205,21 @@ export function ProjectSelector({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    const cached = peekProjectCatalog();
+    const cached = peekWorkspaceProjects();
     setProjects(cached?.projects ?? []);
     setUnreadable(cached?.unreadable ?? []);
-    setLoading(!cached);
+    setLoading(!peekProjectCatalog());
     setError("");
     setNotice("");
-    void listWorkspaceProjects()
-      .then((result) => {
-        if (active) {
-          setProjects(result.projects);
-          setUnreadable(result.unreadable);
-          setError(result.warnings.join("\n"));
-        }
-      })
+    async function populatePicker() {
+      if (!cached) {
+        const navigation = await listWorkspaceNavigation().catch(() => undefined);
+        if (!active) return;
+        if (navigation) setProjects(navigation.projects);
+      }
+      await loadProjects(() => active);
+    }
+    void populatePicker()
       .catch((reason) => {
         if (active) setError(errorMessage(reason));
       })
@@ -236,7 +240,7 @@ export function ProjectSelector({
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
     };
-  }, [open]);
+  }, [open, loadProjects]);
   useEffect(() => {
     if (!open) setActions(null);
   }, [open]);
@@ -496,7 +500,7 @@ export function ProjectSelector({
                         actionButtons.current.set(project.id, element);
                       else actionButtons.current.delete(project.id);
                     }}
-                    disabled={readOnly || disabled || busy}
+                    disabled={readOnly || disabled || busy || loading}
                     aria-label={t("canvas.project.actionsFor", {
                       name: title,
                     })}
