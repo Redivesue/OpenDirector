@@ -320,12 +320,38 @@ try {
   const movedCard = page.locator('.od-home-project[data-project-id="' + moved + '"]');
   await movedCard.locator(".od-library-rename").click();
   await name.fill(prefix + " Z");
-  await name.press("Enter");
-  await dialog.waitFor({ state: "hidden" });
-  await movedCard.getByText(prefix + " Z", { exact: true }).waitFor();
-  assert.equal(await canvasSearch.inputValue(), prefix);
-  assert.equal(await cards.count(), 13);
-  await movedCard.locator(".od-library-rename:focus").waitFor();
+  const holdRefresh = async () => {
+    const gate = Promise.withResolvers();
+    await page.route(route, async r => {
+      await gate.promise;
+      await r.continue();
+    }, { times: 1 });
+    return gate.resolve;
+  };
+  const release = await holdRefresh();
+  const atClose = await dialog.evaluateHandle((element, id) => {
+    const state = {};
+    const observer = new MutationObserver(() => {
+      if (element.isConnected) return;
+      observer.disconnect();
+      state.disabled = document.querySelector(`[data-project-id="${id}"] .od-library-rename`)?.disabled;
+    });
+    observer.observe(element.parentElement, { childList: true });
+    return state;
+  }, moved);
+  try {
+    await name.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    await movedCard.getByText(prefix + " Z", { exact: true }).waitFor();
+    assert.equal(await canvasSearch.inputValue(), prefix);
+    assert.equal(await cards.count(), 13);
+    assert.equal((await atClose.jsonValue()).disabled, true);
+    await movedCard.locator(".od-library-rename:disabled").waitFor();
+  } finally {
+    release();
+    await atClose.dispose();
+  }
+  await movedCard.locator(".od-library-rename:enabled:focus").waitFor();
   await canvasSearch.fill(english);
   const literal = page.locator('.od-library-item[data-project-id="' + literalId + '"]');
   const literalCode = await literal.locator(".od-project-label").innerText();
@@ -347,7 +373,16 @@ try {
     assert.equal(await page.locator(".od-library-item").count(), 1);
   }
   const unique = prefix + " Solo";
-  await renameLiteral(unique);
+  const resume = await holdRefresh();
+  try {
+    await renameLiteral(unique);
+    await literal.locator(".od-library-rename:disabled").waitFor();
+    await search.focus();
+  } finally {
+    resume();
+  }
+  await literal.locator(".od-library-rename:enabled").waitFor();
+  assert.equal(await search.evaluate(el => el === document.activeElement), true);
   assert.equal(await search.inputValue(), unique);
   await literal.getByText(unique, { exact: true }).waitFor();
   assert.equal(await literal.locator(".od-project-label").count(), 0);

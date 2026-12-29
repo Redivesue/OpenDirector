@@ -106,15 +106,11 @@ export default function HomePage({
   useEffect(() => {
     if (target || loading || !renameTrigger.current) return;
     const id = renameTrigger.current;
-    const frame = requestAnimationFrame(() => {
-      if (document.activeElement === document.body) {
-        document.querySelector<HTMLButtonElement>(
-          `.od-library-item[data-project-id="${CSS.escape(id)}"] .od-library-rename`,
-        )?.focus();
-      }
-      renameTrigger.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
+    renameTrigger.current = null;
+    if (document.activeElement !== document.body) return;
+    document.querySelector<HTMLButtonElement>(
+      `.od-library-item[data-project-id="${CSS.escape(id)}"] .od-library-rename:enabled`,
+    )?.focus();
   }, [target, loading]);
 
   async function rename(project: WorkspaceProject, name: string) {
