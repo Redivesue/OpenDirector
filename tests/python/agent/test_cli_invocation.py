@@ -19,21 +19,24 @@ from opendirector.agent.gateway import ToolResult
 class _Gateway:
     closed = False
 
-    def __init__(self, project, answer):
+    def __init__(self, project, answer, target=None):
         self.run = SimpleNamespace(project_id=project)
-        self.answer = answer
+        self.answer, self.target = answer, target
+
+    async def target_name(self, name, arguments):
+        return self.target
 
     async def call(self, key, name, arguments):
         return self.answer(name, arguments)
 
 
-def _exchange(answer, client):
+def _exchange(answer, client, target=None):
     """Run a client against the real transport and return the rows it produced."""
     async def scenario():
         project, queue = uuid4(), asyncio.Queue()
         with TemporaryDirectory(dir='/tmp') as directory:
             endpoint = f'{directory}/cli.sock'
-            server, _ = await cli_transport.start_server(_Gateway(project, answer), queue, endpoint, set())
+            server, _ = await cli_transport.start_server(_Gateway(project, answer, target), queue, endpoint, set())
             try:
                 await client(project, endpoint)
             finally:
@@ -88,6 +91,14 @@ def test_a_failed_write_is_never_tolerated():
     events = _exchange(lambda *_: ToolResult(value={'code': 'stale'}, error='Stale'), _send(request))
     assert events[-1]['status'] == 'failed' and 'tolerated' not in events[-1]
     assert 'commandHash' not in events[-1]
+
+
+@requires_posix()
+@pytest.mark.parametrize('tolerate, target, recorded', [([], 'Scene 1', 'Scene 1'), ([], None, None), (['*'], 'Scene 1', None)])
+def test_a_call_is_saved_with_the_name_of_its_target(tolerate, target, recorded):
+    request = _send({'invocation': {'id': 'run', 'tolerate': tolerate}})
+    events = _exchange(lambda *_: ToolResult(value={}), request, target)
+    assert [event.get('targetName') for event in events] == [recorded, recorded]
 
 
 @requires_posix()
