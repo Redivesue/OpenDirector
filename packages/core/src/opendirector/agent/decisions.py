@@ -1601,7 +1601,7 @@ class DecisionStore:
     ) -> dict | None:
         """Check a read before dispatch or record a verified read or inspection."""
         try:
-            with self._open_store(project_id) as (_, directory, _, data):
+            with self._open_store(project_id, wait_for_publication=True) as (_, directory, _, data):
                 task = self._find_task(data, turn_id)
                 if task is None:
                     if step_id is not None:
