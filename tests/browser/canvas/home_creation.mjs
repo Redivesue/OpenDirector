@@ -518,7 +518,18 @@ async function checkProjectTabs() {
   await picker.getByRole("option").click();
   await active(first, 2);
   await back.getByText(manual, { exact: true }).waitFor({ state: "attached" });
+  const missing = crypto.randomUUID();
+  await page.evaluate(({ second, missing }) => {
+    const key = "opendirector.web.tabs.v1";
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    saved.find(tab => tab.id === second).name = "Outdated title";
+    saved.splice(1, 0, { id: missing, name: "Deleted project" });
+    sessionStorage.setItem(key, JSON.stringify(saved));
+  }, { second, missing });
   await page.reload();
+  await tab(first).waitFor();
+  await tab(missing).waitFor({ state: "detached", timeout: 10000 });
+  await back.getByText(manual, { exact: true }).waitFor({ state: "attached" });
   await active(first, 2);
   await back.click();
   await active(second, 2);

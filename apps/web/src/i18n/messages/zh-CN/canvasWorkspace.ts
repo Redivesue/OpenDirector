@@ -438,7 +438,7 @@ export const canvasWorkspace = {
   "canvas.workspace.error.importFailed": "导入失败。",
   "canvas.workspace.error.selectSubjectNode": "请选择一个有内容的主体节点。",
   "canvas.workspace.error.reselectSubject": "项目已切换，请重新选择主体。",
-  "canvas.workspace.error.switchPendingInput": "当前项目仍在处理输入，请完成后再切换。",
+  "canvas.workspace.error.switchPendingInput": "请先完成当前编辑或等待保存完成，再切换项目。",
   "canvas.workspace.error.switchSaveFailed": "当前画布保存失败，未切换项目。",
   "canvas.workspace.error.switchReopenFailed":
     "切换失败，原项目未能重新取得编辑权限：{error}",

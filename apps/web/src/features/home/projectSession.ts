@@ -33,9 +33,11 @@ export function useProjectSession(onHome: () => void) {
     setTabs(items => items.map(item => item.id === id ? { id, name, visit: item.visit } : item));
   }
 
-  const syncCatalog = useCallback((projects: WorkspaceProject[]) => {
+  const syncCatalog = useCallback((projects: WorkspaceProject[], restored?: ReadonlySet<ProjectTab>) => {
     const catalog = new Map(projects.map(project => [project.id, project]));
-    setTabs(items => items.flatMap(({ id, visit }) => {
+    setTabs(items => items.flatMap(tab => {
+      if (restored && !restored.has(tab)) return [tab];
+      const { id, visit } = tab;
       const project = catalog.get(id);
       return project ? [{ id, visit, name: project.name, defaultNameIndex: project.defaultNameIndex }] : [];
     }));

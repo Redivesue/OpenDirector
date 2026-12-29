@@ -460,7 +460,7 @@ export const canvasWorkspace = {
     "Select a subject node that has content.",
   "canvas.workspace.error.reselectSubject":
     "The project changed. Select the subject again.",
-  "canvas.workspace.error.switchPendingInput": "The project is still processing input. Wait for it to finish before switching.",
+  "canvas.workspace.error.switchPendingInput": "Finish your edit or wait for pending changes to save before switching projects.",
   "canvas.workspace.error.switchSaveFailed":
     "The current canvas could not be saved; the project was not switched.",
   "canvas.workspace.error.switchReopenFailed":
