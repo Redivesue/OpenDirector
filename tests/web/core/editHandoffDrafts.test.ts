@@ -835,6 +835,34 @@ test("navigation waits for the final canvas and draft even when the canvas chang
   assert.equal(chatDraftDirty(id), false);
 });
 
+for (const timing of ["immediately", "after autosave"]) {
+  test(`undo after losing a draft receipt survives switching ${timing}`, async t => {
+    const id = crypto.randomUUID();
+    installEditingState(id, { mode: "edit" });
+    const original = conversation(id);
+    const writes: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      assert.ok(url.endsWith(`/${id}/assistant/draft`));
+      writes.push(JSON.parse(String(init.body)).draft);
+      if (writes.length === 1) throw new TypeError("response lost after commit");
+      return Response.json({});
+    });
+    primeChatDraft(id, original);
+    rememberChat(id, { ...original, draft: "temporary" });
+    await assert.rejects(flushChatDraft(id, { autoSave: true }));
+    rememberChat(id, original);
+    assert.equal(readChatDraftBackup(id, original.conversationId)?.draft, original.draft);
+    assert.ok(chatDraftDirty(id));
+    if (timing === "after autosave") await flushChatDraft(id, { autoSave: true });
+    await saveBeforeNavigation(runtimeFor(id, document(id)));
+    await flushChatDraft(id, { autoSave: true });
+    assert.deepEqual(writes, ["temporary", original.draft]);
+    assert.equal(chatDraftDirty(id), false);
+    assert.equal(readChatDraftBackup(id, original.conversationId), undefined);
+    assert.equal(primeChatDraft(id, { ...original, draft: writes.at(-1) }).draft, original.draft);
+  });
+}
+
 test("navigation protects unfinished edits, failed saves and lost leases while previews never write", async () => {
   const id = crypto.randomUUID();
   installEditingState(id, { mode: "edit" });

@@ -294,6 +294,23 @@ test("a storage-busy reply cannot retry an old draft into the next editing sessi
   assert.ok(chatDraftConflict(project));
 });
 
+test("reload after a lost receipt preserves an undo and unrelated server selections", async t => {
+  const project = crypto.randomUUID();
+  const saved = conversation("original");
+  const changed = { ...saved, draft: "temporary" };
+  primeChatDraft(project, saved);
+  rememberChat(project, changed);
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("response lost after commit"); });
+  await assert.rejects(flushChatDraft(project));
+  rememberChat(project, saved);
+  const remote = { ...changed, modelSelections: { image: "remote" } };
+  primeChatDraft(project, remote);
+  assert.ok(chatDraftConflict(project));
+  const recovered = resolveChatDraft(project, true)!;
+  assert.equal(recovered.draft, saved.draft);
+  assert.deepEqual(recovered.modelSelections, remote.modelSelections);
+});
+
 test("undo during a delayed receipt stays recoverable without replacing unrelated server edits", async (t) => {
   const sent = deferred();
   const release = deferred();
