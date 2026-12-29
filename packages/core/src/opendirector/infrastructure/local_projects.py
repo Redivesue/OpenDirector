@@ -576,6 +576,8 @@ class LocalProjects:
                             only_if_free=False, handoff=False, client_kind='browser', require_handoff=False, recover_guard=None):
         editor = self.editor(db, project['id'])
         if only_if_free:
+            if recover_guard and not editor:
+                return {'mode': 'preview'}
             if editor and editor['id'] == session:
                 same = (editor['client_partition'] == client_partition and editor['page_id'] == page_id
                         and editor['path'] == project['path'])

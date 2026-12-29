@@ -1366,6 +1366,21 @@ def test_edit_guard_recovery_has_one_winner_and_rejects_late_owner_actions(api):
     assert client.post(path + '/commands', headers=winner, json=rename(command)).json()['status'] == 'applied'
 
 
+def test_late_guarded_claim_preserves_the_reloading_editors_grace_period(api):
+    client, _ = api
+    path, _, _ = create(client)
+    owner, viewer = _open_preview_pair(client, path)
+    endpoint = path + '/edit-session'
+    guard = str(uuid4())
+    assert client.post(endpoint + '/guard', headers={**owner, 'X-OpenDirector-Guard': guard}).json()['ok']
+    assert client.delete('/api/creation/sessions/' + owner['X-OpenDirector-Session'], headers=owner).is_success
+    late = {**viewer, 'X-OpenDirector-Recover': guard}
+    assert client.post(endpoint + '/claim-if-free', headers=late).json()['mode'] == 'preview'
+    refreshed = {**owner, 'X-OpenDirector-Page': 'reloaded'}
+    assert client.post(path + '/open-canvas', headers=refreshed).json()['editing'] == {'mode': 'edit'}
+    assert client.get(endpoint, headers=viewer).json() == {'mode': 'preview'}
+
+
 def test_edit_exit_is_bound_to_the_current_page_project_and_partition(api):
     client, _ = api
     path, _, _ = create(client)
