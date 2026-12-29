@@ -40,18 +40,14 @@ export function guardEditingPage(project: string) {
 
 export async function withClosedEditor<T>(project: string, recover: (guard: string) => Promise<T>) {
   if (!localBrowser() || !globalThis.navigator?.locks) return;
-  let attempted = false;
   try {
     const guard = localStorage.getItem(storageKey(project));
     if (!guard || !/^[a-f0-9-]{36}$/.test(guard)) return;
     return await navigator.locks.request(lockName(guard), { ifAvailable: true }, async lock => {
       if (!lock || localStorage.getItem(storageKey(project)) !== guard) return;
-      attempted = true;
       return recover(guard);
     });
-  } catch (error) {
-    if (attempted) throw error;
-  }
+  } catch {}
 }
 
 export function sendEditorExit(project: string) {

@@ -4,7 +4,7 @@ import { errorMessage, sessionId } from "../../../backend/api.ts";
 import { creationClient } from "../../../backend/creationClient.ts";
 import {
   type EditingState, type EditHandoffNotice, claimIdleProject, confirmEditHandoff, getEditingState,
-  installEditingState, isHandoffLocked, lockHandoff, readEditingState, takeEditingOwnership,
+  installEditingState, isHandoffLocked, lockHandoff, readEditingState, recoverClosedEditor, takeEditingOwnership,
 } from "../../../backend/editSession.ts";
 import { activeBackendProjectId, serializeSessionChange } from "../../../backend/projects.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
@@ -73,6 +73,13 @@ export function useEditSession(rt: WorkspaceRuntime) {
     const unlisten = client.listenEditSession((state) => {
       pushVersion++;
       if (active() && !pending.current) apply(state);
+    });
+    if (waiting) void serializeSessionChange(async () => {
+      if (!active() || pending.current || !waiting) return;
+      const previous = sessionId;
+      const state = await recoverClosedEditor(doc.id, controller.signal);
+      if (active() && !pending.current && state?.mode === "edit") apply(state);
+      if (previous !== sessionId) client.restartSubscription();
     });
     const onFocus = () => {
       waiting = getEditingState(doc.id)?.mode === "preview";

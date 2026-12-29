@@ -422,8 +422,9 @@ try {
         await owner.waitForFunction(key => !!localStorage.getItem(key), key);
         const guard = await owner.evaluate(key => localStorage.getItem(key), key);
         assert.deepEqual(await owner.evaluate(() => window.registeredGuards), [guard, guard]);
-        const session = await owner.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
-        const originalRole = async () => {
+        const sessionOf = page => page.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+        const original = await sessionOf(owner);
+        const role = async session => {
           const state = await fetch(api + path + "/edit-session", {
             headers: { ...headers, "X-OpenDirector-Session": session },
           });
@@ -434,7 +435,7 @@ try {
         await saveLine(editor, a, first);
         await checkPreview(context);
         await checkPreview(other);
-        assert.equal(await originalRole(), "edit");
+        assert.equal(await role(original), "edit");
         await Promise.all([
           owner.waitForResponse(r => r.url().includes(path + "/subscribe?") && r.ok()),
           owner.evaluate(() => window.resumeSubscription()),
@@ -442,28 +443,101 @@ try {
         await saveLine(editor, a, first + next);
         await closeWithoutRelease(owner, true);
         await checkPreview(other);
-        assert.equal(await originalRole(), "edit");
-        const returning = await context.newPage();
-        await returning.addInitScript(path => {
+        assert.equal(await role(original), "edit");
+        const loseReceipts = ({ path, scenario }) => {
           const send = window.fetch.bind(window);
+          const session = path + "/edit-session";
+          const claim = Promise.withResolvers();
+          const stream = Promise.withResolvers();
+          window.resumeStream = stream.resolve;
           window.recoveryLog = [];
           window.fetch = async (input, options) => {
+            const url = String(input);
+            if (scenario === "reopen" && url.startsWith(path + "/subscribe?")) await stream.promise;
             const response = await send(input, options);
-            if (String(input) === path + "/claim-if-free" && (await response.clone().json()).mode === "edit") {
-              window.recoveryLog.push(new Headers(options.headers).get("X-OpenDirector-Recover"));
+            if (url === session + "/claim-if-free" && (await response.clone().json()).mode === "edit") {
+              const headers = new Headers(options.headers);
+              window.recoveryLog.push(headers.get("X-OpenDirector-Recover"));
+              window.claimSession = headers.get("X-OpenDirector-Session");
+              if (scenario === "reopen") {
+                window.dropClaim = claim.resolve;
+                await claim.promise;
+              }
               throw new TypeError("lost claim receipt");
             }
-            if (String(input) === path && (options?.method ?? "GET") === "GET" && window.recoveryLog.length)
+            if (url === session && (options?.method ?? "GET") === "GET" && window.recoveryLog.length === 1) {
               window.recoveryLog.push((await response.clone().json()).mode);
+              if (scenario !== "single") throw new TypeError("lost session receipt");
+            }
             return response;
           };
-        }, path + "/edit-session");
+        };
+        const returning = await context.newPage();
+        await returning.addInitScript(loseReceipts, { path, scenario: "single" });
         const reopened = await openEditor(url, returning);
         assert.deepEqual(await returning.evaluate(() => window.recoveryLog), [guard, "edit"]);
-        assert.equal(await originalRole(), "preview");
+        assert.equal(await role(original), "preview");
         await reopened.editor.filter({ hasText: first + next }).waitFor();
         await saveLine(reopened.editor, a, next);
-        await closeWithoutRelease(reopened.page, false);
+        const waitForNewGuard = (page, previous) => page.waitForFunction(({ key, previous }) =>
+          localStorage.getItem(key) && localStorage.getItem(key) !== previous, { key, previous });
+        await waitForNewGuard(returning, guard);
+        const recoverAfterDoubleLoss = async (previous, scenario, before, after) => {
+          const firstEdit = scenario === "first-edit";
+          const oldSession = await sessionOf(previous);
+          const oldGuard = await previous.evaluate(key => localStorage.getItem(key), key);
+          if (!firstEdit) await closeWithoutRelease(previous, true);
+          const page = await context.newPage();
+          page.setDefaultTimeout(20000);
+          await page.addInitScript(loseReceipts, { path, scenario });
+          const writes = [], requests = [];
+          page.on("request", request => {
+            if (request.url().endsWith(path + "/assistant/draft") && request.method() === "PUT")
+              writes.push(request.postDataJSON().draft);
+            if (request.url().endsWith(path + "/edit-session/first-edit"))
+              requests.push(request.headers()["x-opendirector-session"]);
+          });
+          const subscribed = r => r.url().includes(path + "/subscribe?") && r.ok();
+          if (firstEdit) await Promise.all([page.waitForResponse(subscribed), page.goto(url)]);
+          else await page.goto(url);
+          try {
+            if (!firstEdit) await page.waitForFunction(() => !!window.dropClaim);
+            await page.locator('[data-edit-mode="preview"]').getByText(copy.mode, { exact: true }).waitFor();
+            const { editor } = await assistantEditor(page);
+            await editor.filter({ hasText: before }).click();
+            if (firstEdit) {
+              await closeWithoutRelease(previous, true);
+              assert.equal(await role(oldSession), "edit");
+            } else {
+              await page.evaluate(() => window.dropClaim());
+              await page.waitForFunction(() => window.recoveryLog.length === 2);
+              assert.equal(await draft(a), before);
+              const claimed = await page.evaluate(() => window.claimSession);
+              await Promise.all([
+                page.waitForResponse(r => subscribed(r) && r.request().headers()["x-opendirector-session"] === claimed),
+                page.evaluate(() => window.resumeStream()),
+              ]);
+              await page.locator('[data-edit-mode="edit"]').waitFor();
+              await editor.filter({ hasText: before }).waitFor();
+            }
+            await saveLine(editor, a, after);
+            await page.locator('[data-edit-mode="edit"]').waitFor();
+            await editor.filter({ hasText: after }).waitFor();
+            const current = await sessionOf(page);
+            assert.deepEqual(await page.evaluate(() => window.recoveryLog), [oldGuard, "edit"]);
+            assert.equal(await page.evaluate(() => window.claimSession), current);
+            assert.deepEqual(await Promise.all([role(oldSession), role(current)]), ["preview", "edit"]);
+            assert.deepEqual(requests, firstEdit ? [current] : []);
+            assert.deepEqual(writes, [after]);
+            await waitForNewGuard(page, oldGuard);
+            return page;
+          } finally {
+            await page.evaluate(() => { window.dropClaim?.(); window.resumeStream(); });
+          }
+        };
+        const recovered = await recoverAfterDoubleLoss(returning, "reopen", next, first);
+        const typing = await recoverAfterDoubleLoss(recovered, "first-edit", first, next);
+        await closeWithoutRelease(typing, false);
         const independent = await openEditor(url, await other.newPage());
         const b = await partitionFor(independent.page);
         assert.ok(b);
@@ -476,7 +550,7 @@ try {
         await again.editor.filter({ hasText: first }).waitFor();
         await saveLine(again.editor, b, next + first);
         assert.equal(await draft(a), next);
-        console.log("PASS", locale, "slow subscription, lost guard, release and claim receipts, private drafts");
+        console.log("PASS", locale, "slow subscription, lost receipts on reopen and first edit, private drafts");
       } finally {
         await other.close();
       }

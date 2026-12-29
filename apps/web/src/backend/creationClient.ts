@@ -1,6 +1,6 @@
 import type { AgentRuntime } from "./chat.ts";
 import { forgetEditingPage } from "./editRecovery.ts";
-import { type EditingState, type EditHandoffNotice, idleClaimHeaders, installEditingState, parseEditHandoffNotice, parseEditingState, recoverClosedEditor } from "./editSession.ts";
+import { type EditingState, type EditHandoffNotice, idleClaimHeaders, installEditingState, parseEditHandoffNotice, parseEditingState } from "./editSession.ts";
 import type {
   Asset,
   AssetRef,
@@ -370,8 +370,7 @@ export class CreationClient {
         if ("editing" in opened) {
           const state = parseEditingState(opened.editing);
           if (state.mode === "preview") forgetEditingPage();
-          const recovered = state.mode === "preview" ? await recoverClosedEditor(this.id) : undefined;
-          installEditingState(this.id, recovered ?? state);
+          installEditingState(this.id, state);
         } else
           installEditingState(this.id, { mode: "edit" });
         canvas = "snapshot" in opened ? opened : undefined;
