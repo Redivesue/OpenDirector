@@ -490,10 +490,8 @@ try {
           const page = await context.newPage();
           page.setDefaultTimeout(20000);
           await page.addInitScript(loseReceipts, { path, scenario });
-          const writes = [], requests = [];
+          const requests = [];
           page.on("request", request => {
-            if (request.url().endsWith(path + "/assistant/draft") && request.method() === "PUT")
-              writes.push(request.postDataJSON().draft);
             if (request.url().endsWith(path + "/edit-session/first-edit"))
               requests.push(request.headers()["x-opendirector-session"]);
           });
@@ -520,7 +518,11 @@ try {
               await page.locator('[data-edit-mode="edit"]').waitFor();
               await editor.filter({ hasText: before }).waitFor();
             }
-            await saveLine(editor, a, after);
+            const [saved] = await Promise.all([
+              page.waitForResponse(r => r.url().endsWith(path + "/assistant/draft") && r.ok() &&
+                r.request().method() === "PUT" && r.request().postDataJSON().draft === after),
+              saveLine(editor, a, after),
+            ]);
             await page.locator('[data-edit-mode="edit"]').waitFor();
             await editor.filter({ hasText: after }).waitFor();
             const current = await sessionOf(page);
@@ -528,7 +530,7 @@ try {
             assert.equal(await page.evaluate(() => window.claimSession), current);
             assert.deepEqual(await Promise.all([role(oldSession), role(current)]), ["preview", "edit"]);
             assert.deepEqual(requests, firstEdit ? [current] : []);
-            assert.deepEqual(writes, [after]);
+            assert.equal(saved.request().headers()["x-opendirector-session"], current);
             await waitForNewGuard(page, oldGuard);
             return page;
           } finally {
