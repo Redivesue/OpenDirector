@@ -47,7 +47,7 @@ def test_a_target_is_named_as_it_was_when_called(project):
     assert targets.name('execute_command', move) == 'Finale'
 
 
-def test_a_shared_object_with_two_names_has_none(project):
+def test_a_shared_object_with_two_names_is_known_but_unnamed(project):
     projects, project_id, _, run = project
     spec, first = str(uuid4()), str(uuid4())
     run('canvas.createGeneration', {
@@ -60,8 +60,25 @@ def test_a_shared_object_with_two_names_has_none(project):
     precheck = {'type': 'generation.precheck', 'specIds': [spec]}
     assert targets.name('query', precheck) == 'Shot 1'
     second = _show(run, project_id, 'S' * 200, {'role': 'generation', 'objectRef': {'id': spec}})
-    assert targets.name('query', precheck) is None
+    assert targets.name('query', precheck) == ''
+    assert targets.name('execute_command', {'payload': {'originItemId': first, 'specId': spec}}) == 'Shot 1'
     assert targets.name('query', {'objectId': second}) == 'S' * MAX_NAME
+
+
+def test_an_untitled_node_never_borrows_a_name(project):
+    projects, project_id, _, run = project
+    spec = str(uuid4())
+    run('canvas.createGeneration', {
+        'spec': {'id': spec, 'projectId': str(project_id), 'kind': 'text', 'purpose': 'generation'},
+        'item': {'id': str(uuid4()), 'projectId': str(project_id), 'kind': 'text', 'title': 'Ship',
+                 'binding': {'role': 'generation', 'objectRef': {'id': spec}}},
+        'references': [],
+    })
+    untitled = _show(run, project_id, '', {'role': 'empty'})
+    targets = CallTargets(projects, project_id)
+    assert targets.name('execute_command', {'payload': {'itemId': untitled, 'specId': spec}}) == ''
+    assert targets.name('execute_command', {'type': 'canvas.show', 'payload': {'item': {'id': untitled}}}) == ''
+    assert targets.name('execute_command', {'type': 'canvas.show', 'payload': {'item': {'id': str(uuid4())}}}) is None
 
 
 @pytest.mark.parametrize('tool, arguments, expected', [

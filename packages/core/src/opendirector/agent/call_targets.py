@@ -2,7 +2,7 @@ from threading import Lock
 
 _TARGETS = ('itemId', 'publishItemId', 'originItemId', 'sourceItemId', 'groupId', 'specId', 'editorId', 'jobId',
             'referenceId', 'assetId', 'sourceAssetId', 'objectId')
-_NESTED_TARGETS = (('spec', 'id'), ('document', 'id'), ('reference', 'targetSpecId'))
+_NESTED_TARGETS = (('item', 'id'), ('spec', 'id'), ('document', 'id'), ('reference', 'targetSpecId'))
 _TARGET_LISTS = ('items', 'objectIds', 'specIds', 'assetIds')
 _ASSET_PATH = 'asset:'
 MAX_NAME = 200
@@ -31,13 +31,12 @@ def target_ids(tool, arguments):
 
 
 def object_names(snapshot):
-    """Map each project object to the name shown for it; objects shown under different names have none."""
+    """Map each project object to the name shown for it, empty when it has no name or several."""
     names = {}
 
     def add(identity, title):
-        title = ' '.join(title.split())[:MAX_NAME] if title else ''
-        if identity is not None and title:
-            names[identity] = title if names.get(identity, title) == title else ''
+        title = ' '.join(title.split())[:MAX_NAME]
+        names[identity] = title if names.get(identity, title) == title else ''
 
     for item in snapshot.canvasItems:
         add(item.id, item.title)
@@ -51,10 +50,10 @@ def object_names(snapshot):
     for asset in snapshot.assets:
         add(asset.id, asset.name)
     for job in snapshot.jobs:
-        add(job.id, names.get(job.originItemId) or names.get(job.inputSnapshot.spec.id))
+        add(job.id, names.get(job.originItemId, names.get(job.inputSnapshot.spec.id, '')))
     for reference in snapshot.references:
-        add(reference.id, names.get(reference.targetSpecId))
-    return {str(identity): title for identity, title in names.items() if title}
+        add(reference.id, names.get(reference.targetSpecId, ''))
+    return {str(identity): title for identity, title in names.items()}
 
 
 class CallTargets:

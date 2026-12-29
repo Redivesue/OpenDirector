@@ -94,7 +94,7 @@ def test_a_failed_write_is_never_tolerated():
 
 
 @requires_posix()
-@pytest.mark.parametrize('tolerate, target, recorded', [([], 'Scene 1', 'Scene 1'), ([], None, None), (['*'], 'Scene 1', None)])
+@pytest.mark.parametrize('tolerate, target, recorded', [([], 'Scene 1', 'Scene 1'), ([], '', ''), ([], None, None), (['*'], 'Scene 1', None)])
 def test_a_call_is_saved_with_the_name_of_its_target(tolerate, target, recorded):
     request = _send({'invocation': {'id': 'run', 'tolerate': tolerate}})
     events = _exchange(lambda *_: ToolResult(value={}), request, target)
@@ -152,3 +152,19 @@ def test_one_real_command_shares_one_id_and_marks_its_expected_failures(tmp_path
         ('receipt.get', 'failed', True), ('artifact.publish', 'complete', None), ('object.get', 'failed', True),
     ]] * 2
     assert {event['commandHash'] for event in events} == {cli._fingerprint(command) for command in commands}
+
+
+@requires_posix()
+@pytest.mark.parametrize('arguments, name', [
+    (['asset', 'linked', 'status'], 'opendirector asset linked'),
+    (['workshop', 'run', str(uuid4())], 'opendirector workshop run'),
+])
+def test_a_command_reports_its_own_name(arguments, name, monkeypatch):
+    async def client(project, endpoint):
+        monkeypatch.setattr(sys, 'argv', ['opendirector', *arguments])
+        monkeypatch.setenv('OPENDIRECTOR_AGENT_SOCKET', endpoint)
+        monkeypatch.setenv('OPENDIRECTOR_PROJECT_ID', str(project))
+        await asyncio.to_thread(cli.app, arguments, prog_name='opendirector', standalone_mode=False)
+
+    events = _exchange(lambda *_: ToolResult(value={}), client)
+    assert [event['name'] for event in events] == [name, name]

@@ -192,13 +192,13 @@ English summary: every request of one CLI process carries the same `invocation.i
 
 ### 命令行显示什么
 
-每行依次是动作、对象和状态。动作由 [`businessActions.ts`](../../apps/web/src/features/assistant/businessActions.ts) 根据命令和协议类型决定，不使用模型写的说明。不认识的命令显示原名。原始命令在展开区第一行。新增命令时，在这里补上动作，并在中英文的 `assistantActions.ts` 中补词条。
+每行依次是动作、对象和状态。动作由 [`businessActions.ts`](../../apps/web/src/features/assistant/businessActions.ts) 根据命令和协议类型决定，不使用模型写的说明。不认识的命令显示原名。原始命令在展开区第一行。一个命令有多种操作时（例如查询、取消和发布），按参数区分，或使用对每种操作都成立的词。新增命令时，在这里补上动作，并在中英文的 `assistantActions.ts` 中补词条。
 
 - 服务端在执行每个请求之前，按参数里的 ID 找到节点、素材或任务当时的名称，存入工具记录的 `targetName`。之后改名或删除，不影响旧记录。名称表随工程版本更新，读取失败时不记录名称，也不影响命令执行。
-- 同一个对象在画布上有多个不同名称时不记录。一次处理多个对象时只显示数量。重命名显示新名称。
+- 找到了对象，但它没有名称，或在画布上有多个不同名称时，记为空字符串，界面留空，不借用其他对象的名称。一次处理多个对象时只显示数量。重命名显示新名称。
 - 没有 `targetName` 的旧会话只使用参数中的标题，没有就留空。界面不显示 ID、路径、提示词和正文。
 
-English summary: each row shows an action, an object and a status. `businessActions.ts` derives the action from the command and protocol type, never from model text, and an unknown command keeps its own name. The raw command is the first line of the expanded area. When you add a command, add its action there and its copy to `assistantActions.ts` in both languages. Before each request runs, the server looks up the current name of the node, asset or job its arguments refer to and saves it as `targetName`, so a later rename or deletion leaves old rows unchanged. The name table is refreshed when the project version changes. A failed lookup records no name and never affects the command. An object shown under several different names records none, several objects show only their count, and a rename shows the new name. Older conversations without `targetName` use a title from the arguments or leave the object blank. IDs, paths, prompts and body text are never shown.
+English summary: each row shows an action, an object and a status. `businessActions.ts` derives the action from the command and protocol type, never from model text, and an unknown command keeps its own name. The raw command is the first line of the expanded area. When one command covers several operations, such as reading, cancelling and publishing, tell them apart by their arguments or use a word that is true for all of them. When you add a command, add its action there and its copy to `assistantActions.ts` in both languages. Before each request runs, the server looks up the current name of the node, asset or job its arguments refer to and saves it as `targetName`, so a later rename or deletion leaves old rows unchanged. The name table is refreshed when the project version changes. A failed lookup records no name and never affects the command. An object that is found but has no name, or several different ones, records an empty string and the row leaves it blank instead of borrowing another name. Several objects show only their count, and a rename shows the new name. Older conversations without `targetName` use a title from the arguments or leave the object blank. IDs, paths, prompts and body text are never shown.
 
 ## Agent 来源追溯
 

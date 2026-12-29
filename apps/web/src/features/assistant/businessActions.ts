@@ -29,7 +29,7 @@ const COMMAND_ACTIONS: Record<string, BusinessAction> = {
   "asset download": "asset.fetch",
   "asset import": "asset.import",
   "asset import-url": "asset.import",
-  "asset linked": "asset.import",
+  "asset linked": "asset.linked",
   "observation record": "asset.note",
   "canvas text create": "text.create",
   "canvas text show": "text.read",
@@ -67,7 +67,7 @@ const COMMAND_ACTIONS: Record<string, BusinessAction> = {
   "video structure-reference-task": "process.status",
   "video blockout": "video.process",
   "video blockout-task": "process.status",
-  "workshop run": "workshop.run",
+  "workshop run": "workshop.use",
   "ask-user": "ask",
   "plan save": "plan.save",
   "plan complete-step": "step.record",
@@ -106,7 +106,6 @@ const TYPE_ACTIONS: Record<string, BusinessAction> = {
   "reference.remove": "ref.remove",
   "result.select": "result.adopt",
   "result.reject": "result.reject",
-  "result.feedback": "spec.view",
   "generation.precheck": "gen.check",
   "generation.submit": "gen.submit",
   "job.get": "gen.status",
@@ -143,6 +142,11 @@ const COUNTED: Record<string, MessageKey> = {
   steps: "assistant.object.step",
 };
 
+const TASK_ACTIONS: Record<string, BusinessAction> = {
+  cancel: "process.cancel",
+  publish: "node.place",
+};
+
 const LOOKUPS = new Set<unknown>(["object.get", "receipt.get"]);
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -163,10 +167,10 @@ function newNode(kind: unknown): BusinessAction {
   return kind === "image" || kind === "video" || kind === "audio" || kind === "group" ? `node.create.${kind}` : "node.create";
 }
 
-function restored(call: ChatTool): boolean {
-  const { changed } = answer(call);
-  return Array.isArray(changed) && changed.map(values)
-    .some(({ objectType, revision }) => objectType === "canvas_item" && Number(revision) > 1);
+function restored(call: ChatTool, item: unknown): boolean {
+  const { expectedVersions } = call.arguments ?? {};
+  return call.targetName !== undefined
+    || Array.isArray(expectedVersions) && expectedVersions.some((version) => values(version).id === item);
 }
 
 function viewed(call: ChatTool): BusinessAction {
@@ -179,13 +183,13 @@ function viewed(call: ChatTool): BusinessAction {
   return object.kind === "timeline" ? "timeline.view" : "item.view";
 }
 
-function typeAction(type: string, payload: Values, call?: ChatTool): BusinessAction | undefined {
-  const kind = values(payload.item).kind;
+function typeAction(type: string, payload: Values, call: ChatTool): BusinessAction | undefined {
+  const { id, kind } = values(payload.item);
   switch (type) {
     case "object.get":
-      return call && viewed(call);
+      return viewed(call);
     case "canvas.show":
-      return call && restored(call) ? "node.restore" : kind === "text" ? "text.create" : newNode(kind);
+      return id && restored(call, id) ? "node.restore" : kind === "text" ? "text.create" : newNode(kind);
     case "canvas.createGeneration":
       return newNode(kind);
     case "canvas.update":
@@ -200,7 +204,7 @@ function typeAction(type: string, payload: Values, call?: ChatTool): BusinessAct
     }
     case "creation.batch": {
       const operations = Array.isArray(payload.operations) ? payload.operations.map(values) : [];
-      const actions = new Set(operations.map((operation) => typeAction(String(operation.type), values(operation.payload))));
+      const actions = new Set(operations.map((operation) => typeAction(String(operation.type), values(operation.payload), call)));
       return (actions.size === 1 ? [...actions][0] : undefined) ?? "batch";
     }
     default:
@@ -214,13 +218,14 @@ function mainCall(calls: readonly ChatTool[]): ChatTool {
 }
 
 function businessAction(command: string, call: ChatTool): BusinessAction | undefined {
-  const { type, payload, create } = call.arguments ?? {};
+  const { type, payload, create, action } = call.arguments ?? {};
   if (command === "motion save-files" && create) return "motion.create";
   const known = find(COMMAND_ACTIONS, command);
+  if (known === "process.status") return find(TASK_ACTIONS, String(action)) ?? known;
   if (known) return known;
   const direct = command === "query" || command === "execute_command";
   if (typeof type === "string" && (direct || !LOOKUPS.has(type))) return typeAction(type, values(payload), call);
-  return typeAction(command.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()).replace(" ", "."), {});
+  return typeAction(command.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()).replace(" ", "."), {}, call);
 }
 
 function givenName(action: BusinessAction, call: ChatTool): unknown {
@@ -237,10 +242,10 @@ function objectName(action: BusinessAction, call: ChatTool, calls: readonly Chat
     const list = input[field];
     if (Array.isArray(list) && list.length > 1) return t(unit, { count: list.length });
   }
-  const current = call.targetName
-    ?? (input.type === "asset.writeText" ? calls.filter((step) => step.targetName).at(-1)?.targetName : undefined);
+  const current = action === "text.read" || action === "text.edit"
+    ? calls.find((step) => step.targetName !== undefined)?.targetName : call.targetName;
   const given = givenName(action, call);
-  const name = action.endsWith(".rename") ? given || current : current || given;
+  const name = action.endsWith(".rename") ? given || current : current ?? given;
   if (typeof name !== "string" || UUID.test(name.trim())) return "";
   return name.replace(/\s+/g, " ").trim();
 }

@@ -157,7 +157,7 @@ async def start_server(gateway, queue, endpoint, pending):
                 spawn = _spawn(request.get('timing'))
                 invocation, tolerate = _invocation(request)
                 target = None if '*' in tolerate else await gateway.target_name(name, arguments)
-                recorded = {**invocation, **({'targetName': target} if target else {})}
+                recorded = {**invocation, **({} if target is None else {'targetName': target})}
                 await queue.put({'type': 'tool', 'id': 'cli:' + key, 'name': display_name,
                     'status': 'running', 'arguments': arguments, **recorded,
                     **({'timing': {'spawn': spawn}} if spawn is not None else {})})

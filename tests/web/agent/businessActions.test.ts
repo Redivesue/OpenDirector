@@ -55,12 +55,10 @@ test("a command without a name keeps its own", () => {
 
 test("the action follows what the command did", () => {
   const item = (kind: string) => ({ item: { id: ID, kind, title: "Ship" } });
-  const show = (revision: number) => ({ result: JSON.stringify({ changed: [{ objectType: "canvas_item", id: ID, revision }] }) });
   const read = (value: object) => label(call("query", { type: "object.get", objectId: ID }, { result: JSON.stringify(value) }));
   assert.equal(label(write("canvas create-generation", "canvas.createGeneration", item("video"))), "新建视频节点 · Ship");
   assert.equal(label(write("canvas create-generation", "canvas.createGeneration", item("text"))), "新建节点 · Ship");
-  assert.equal(label(write("canvas show", "canvas.show", item("text"), show(1))), "新建文本 · Ship");
-  assert.equal(label(write("canvas show", "canvas.show", item("text"), show(3))), "放回画布 · Ship");
+  assert.equal(label(write("canvas show", "canvas.show", item("text"))), "新建文本 · Ship");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, position: { x: 0, y: 0 } })), "移动节点");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, width: 400 })), "调整节点大小");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, locked: true })), "调整节点");
@@ -72,11 +70,30 @@ test("the action follows what the command did", () => {
   assert.equal(read({ id: ID }), "查看项目内容");
 });
 
+test("putting a hidden node back never reads as a new one", () => {
+  const payload = { item: { id: ID, kind: "text", title: "Ship" } };
+  const other = JSON.stringify({ changed: [{ objectType: "canvas_item", id: "group", revision: 3 }] });
+  for (const status of ["running", "failed", "complete"] as const) {
+    assert.equal(label(write("canvas show", "canvas.show", payload, { status, targetName: "Ship" })), "放回画布 · Ship");
+    assert.equal(label(write("canvas show", "canvas.show", payload, { status, result: other })), "新建文本 · Ship");
+  }
+  assert.equal(label(call("canvas show", { type: "canvas.show", payload, expectedVersions: [{ id: ID }] })), "放回画布 · Ship");
+  const batch = { type: "creation.batch", payload: { operations: [{ type: "canvas.show", payload }] } };
+  assert.equal(label(call("creation batch", { ...batch, expectedVersions: [{ id: ID }] })), "放回画布");
+  assert.equal(label(call("creation batch", batch)), "新建文本");
+});
+
+test("a task row says whether it reads, cancels or publishes", () => {
+  for (const command of ["audio transcription-task", "video compression-task", "video structure-reference-task", "video blockout-task"]) {
+    assert.deepEqual(["get", "cancel", "publish"].map((action) => label(call(command, { taskId: ID, action }))),
+      ["查看处理进度", "取消处理", "添加到画布"]);
+  }
+});
+
 test("direct calls use the same names as commands", () => {
-  const direct = (name: string, input: Record<string, unknown>) =>
-    label({ ...call("", input, { targetName: "Ship" }), name });
-  assert.equal(direct("execute_command", { type: "generation.submit", payload: {} }), "提交生成 · Ship");
-  assert.equal(direct("query", { type: "job.status", objectIds: [ID] }), "查看生成进度 · Ship");
+  const direct = (name: string, input: Record<string, unknown>) => label({ ...call("", input), name });
+  assert.equal(direct("execute_command", { type: "generation.submit", payload: {} }), "提交生成");
+  assert.equal(direct("query", { type: "job.status", objectIds: [ID] }), "查看生成进度");
   assert.equal(direct("execute_command", { type: "scene.plan", payload: {} }), "执行项目操作");
 });
 
@@ -85,6 +102,7 @@ test("an object keeps the name saved with the call", () => {
   assert.equal(label(write("canvas hide", "canvas.hide", { itemId: ID }, { status: "failed", targetName: "Ship" })), "移出画布 · Ship");
   assert.equal(label(write("video trim", "video.trim", { sourceItemId: ID, name: "Cut.mp4" }, { targetName: "Clip.mp4" })), "裁剪视频 · Clip.mp4");
   assert.equal(label(write("canvas update", "canvas.update", { itemId: ID, title: "Finale" }, { targetName: "Opening" })), "重命名节点 · Finale");
+  assert.equal(label(write("video trim", "video.trim", { sourceItemId: ID, name: "Cut.mp4" }, { targetName: "" })), "裁剪视频");
 });
 
 test("several objects show only how many", () => {
@@ -106,12 +124,20 @@ test("a saved conversation shows only a name it already has", () => {
 });
 
 test("steps inside a command do not rename it", () => {
-  const read = call("canvas text update", { type: "object.get", objectId: ID }, { targetName: "Outline" });
-  const text = write("canvas text update", "asset.writeText", { name: "text.md", text: "Line" });
-  const place = write("canvas text update", "canvas.materialize", { itemId: ID }, { targetName: "Outline" });
-  for (const calls of [[read], [read, text], [read, text, place], [read, text, place, call("canvas text update", { type: "object.get" })]]) {
-    assert.equal(label(...calls), "修改文本 · Outline");
-  }
+  const steps = (command: string, node: Partial<ChatTool>, ...last: ChatTool[]) => [
+    ...(node.targetName ? [call(command, { type: "object.get", objectId: ID }, node)] : []),
+    call(command, { type: "object.get", objectId: "asset" }, { targetName: "text.md" }),
+    write(command, "asset.writeText", { name: "text.md", text: "Line" }),
+    call(command, { type: "object.get", objectId: "asset" }, { targetName: "text.md" }), ...last,
+  ];
+  const labels = (calls: ChatTool[]) => calls.map((_, index) => label(...calls.slice(0, index + 1)));
+  const outline = { targetName: "Outline" };
+  const update = steps("canvas text update", outline, write("canvas text update", "canvas.materialize", { itemId: ID }, outline));
+  assert.deepEqual(new Set(labels(update)), new Set(["修改文本 · Outline"]));
+  const show = [...steps("canvas text show", outline).slice(0, 2), call("canvas text show", { path: "asset:1" }, { targetName: "text.md" })];
+  assert.deepEqual(new Set(labels(show)), new Set(["读取文本 · Outline"]));
+  const create = steps("canvas text create", {}, write("canvas text create", "canvas.show", { item: { id: ID, kind: "text", title: "Outline" } }));
+  assert.deepEqual(labels(create.slice(1)), ["新建文本", "新建文本", "新建文本 · Outline"]);
   assert.equal(label(call("canvas move", { type: "object.get", objectId: ID }, { targetName: "Ship" })), "移动节点 · Ship");
 });
 
