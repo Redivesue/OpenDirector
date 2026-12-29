@@ -8,7 +8,8 @@ import {
 } from "../../../backend/editSession.ts";
 import { activeBackendProjectId, serializeSessionChange } from "../../../backend/projects.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
-import { handoffKeptMessage, prepareWorkspaceHandoff, workspaceBusy } from "./editHandoff.ts";
+import { canExitEditor, handoffKeptMessage, prepareWorkspaceHandoff, workspaceBusy } from "./editHandoff.ts";
+import { sendEditorExit } from "../../../backend/editRecovery.ts";
 import { workspaceProjection } from "../../../backend/workspace.ts";
 import { editVersions, type FirstEdit } from "./firstEdit.ts";
 import { isLanWorkspace } from "./workspaceHost.ts";
@@ -77,7 +78,9 @@ export function useEditSession(rt: WorkspaceRuntime) {
       waiting = getEditingState(doc.id)?.mode === "preview";
       scheduleClaim();
     };
-    const onPageHide = () => {
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted && active() && !pending.current && current.current.doc.id === doc.id &&
+          canExitEditor(current.current)) sendEditorExit(doc.id);
       intent.current?.abort();
       hidden = true;
       cancelClaim();

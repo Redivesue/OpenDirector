@@ -44,6 +44,8 @@ When work exposes a consequential risk or a recurring problem, add a lesson or u
 
 ## Editing ownership and the change stream can diverge
 
+- In [#1402](https://github.com/ThinkFlowLab/OpenDirector/issues/1402), a lost release left a closed editor in control. Block the release on real page close, then also drop the exit confirmation. Compare the original and a separate browser profile. Delay the first subscription of a live editor as a negative control. Check the editing session and both saved drafts after a retry or reload.
+
 - [PR #1438](https://github.com/ThinkFlowLab/OpenDirector/pull/1438#discussion_r5072359333) saved a recovery copy only after a handoff ended. Reload could interrupt that callback. Hold the request or confirmation, append more text and reload before releasing it. Check the complete local copy, unchanged server state, a single explicit retry and no stale notice after success.
 
 - [PR #1438](https://github.com/ThinkFlowLab/OpenDirector/pull/1438) left the first chat line pending when the requester stayed in preview. Refuse admission, reject a delayed request and cancel with Escape. Check the full local text, cleared pending state and unchanged server draft before retrying and reloading. Add an @ reference after typing starts, change its source in the other window and check that neither the prompt nor the reference was committed. Reverse the roles and hold Delete on the source while the editor adds a new outgoing reference. Its destination can change without a revision bump on the source. Check both the prompt and the reference after reload.

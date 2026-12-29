@@ -102,12 +102,16 @@ try {
       restoreBackup: "Restore backup",
       discardBackup: "Discard backup",
     };
-    const context = await browser.newContext({ locale, viewport: { width: 1280, height: 840 } });
-    await context.addInitScript((value) => {
-      localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
-      localStorage.setItem("opendirector.locale.v1", value);
-      localStorage.setItem("opendirector.theme.v1", value === "en-US" ? "dark" : "light");
-    }, locale);
+    const newProfile = async () => {
+      const profile = await browser.newContext({ locale, viewport: { width: 1280, height: 840 } });
+      await profile.addInitScript((value) => {
+        localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
+        localStorage.setItem("opendirector.locale.v1", value);
+        localStorage.setItem("opendirector.theme.v1", value === "en-US" ? "dark" : "light");
+      }, locale);
+      return profile;
+    };
+    const context = await newProfile();
 
     const assistantEditor = async (page, editable = true) => {
       const toggle = page.locator(".cw-chat-button");
@@ -129,8 +133,8 @@ try {
       await input.fill(nextTitle);
       await input.press("Enter");
     };
-    const openEditor = async (url) => {
-      const page = await context.newPage();
+    const openEditor = async (url, existingPage) => {
+      const page = existingPage ?? await context.newPage();
       page.setDefaultTimeout(20000);
       await page.goto(url);
       await page.getByText(copy.saved, { exact: true }).waitFor({ state: "attached" });
@@ -345,6 +349,137 @@ try {
       await guest.close();
       await owner.close();
       console.log("PASS", locale, "preview frame pickers and swap");
+    };
+
+    const checkExitRecovery = async () => {
+      const { id } = await createProject("Lost release " + crypto.randomUUID().slice(0, 8));
+      const path = "/api/creation/projects/" + id;
+      const url = base + "/projects/" + id;
+      const draft = async partition => (await read(path + "/assistant", partition)).draft;
+      const saveLine = async (editor, partition, line) => {
+        await editor.fill(line);
+        await until(() => draft(partition), value => value === line, "saved line after recovery");
+        await until(() => editor.evaluate(async (_, id) => {
+          const { chatDraftDirty, chatDraftPending } = await import("/src/backend/chatDrafts.ts");
+          return !chatDraftDirty(id) && !chatDraftPending(id);
+        }, id), Boolean, "client acknowledged draft");
+      };
+      const closeWithoutRelease = async (page, dropExit) => {
+        const key = "dropped-" + crypto.randomUUID();
+        await page.evaluate(({ key, dropExit, path }) => {
+          const send = window.fetch.bind(window);
+          window.fetch = (input, options) => {
+            const target = new URL(input.url ?? input, location.href).pathname;
+            if ((options?.method === "DELETE" && target.startsWith("/api/creation/sessions/")) ||
+                (dropExit && target === path + "/edit-session/exit")) {
+              localStorage.setItem(key + options.method, "blocked");
+              return Promise.reject(new TypeError("simulated lost release"));
+            }
+            return send(input, options);
+          };
+        }, { key, dropExit, path });
+        await Promise.all([page.waitForEvent("close"), page.close({ runBeforeUnload: true })]);
+        const { origins } = await page.context().storageState();
+        const dropped = origins.flatMap(origin => origin.localStorage)
+          .filter(item => item.name.startsWith(key)).map(item => item.name.slice(key.length)).sort();
+        assert.deepEqual(dropped, dropExit ? ["DELETE", "POST"] : ["DELETE"]);
+      };
+      const checkPreview = async profile => {
+        const viewer = await profile.newPage();
+        viewer.setDefaultTimeout(20000);
+        await viewer.goto(url);
+        await viewer.locator('[data-edit-mode="preview"]').getByText(copy.mode, { exact: true }).waitFor();
+        await viewer.close();
+      };
+      const first = locale === "zh-CN" ? "车站的灯亮了。" : "The station lights came on.";
+      const next = locale === "zh-CN" ? "末班车到了。" : "The last train arrived.";
+      const other = await newProfile();
+      try {
+        const owner = await context.newPage();
+        owner.setDefaultTimeout(20000);
+        await owner.addInitScript(path => {
+          const send = window.fetch.bind(window);
+          const gate = Promise.withResolvers();
+          window.registeredGuards = [];
+          window.fetch = async (input, options) => {
+            if (String(input).includes(path + "/subscribe?")) {
+              window.resumeSubscription = gate.resolve;
+              await gate.promise;
+            }
+            const response = await send(input, options);
+            if (String(input) === path + "/edit-session/guard" && (await response.clone().json()).ok) {
+              window.registeredGuards.push(new Headers(options.headers).get("X-OpenDirector-Guard"));
+              if (window.registeredGuards.length === 1) throw new TypeError("lost guard receipt");
+            }
+            return response;
+          };
+        }, path);
+        await owner.goto(url);
+        await owner.waitForFunction(() => !!window.resumeSubscription);
+        const a = await partitionFor(owner);
+        assert.ok(a);
+        const key = "opendirector.editGuard.v1:" + a + ":" + id;
+        await owner.waitForFunction(key => !!localStorage.getItem(key), key);
+        const guard = await owner.evaluate(key => localStorage.getItem(key), key);
+        assert.deepEqual(await owner.evaluate(() => window.registeredGuards), [guard, guard]);
+        const session = await owner.evaluate(() => sessionStorage.getItem("opendirector.session.v1"));
+        const originalRole = async () => {
+          const state = await fetch(api + path + "/edit-session", {
+            headers: { ...headers, "X-OpenDirector-Session": session },
+          });
+          assert.ok(state.ok);
+          return (await state.json()).mode;
+        };
+        const { editor } = await assistantEditor(owner);
+        await saveLine(editor, a, first);
+        await checkPreview(context);
+        await checkPreview(other);
+        assert.equal(await originalRole(), "edit");
+        await Promise.all([
+          owner.waitForResponse(r => r.url().includes(path + "/subscribe?") && r.ok()),
+          owner.evaluate(() => window.resumeSubscription()),
+        ]);
+        await saveLine(editor, a, first + next);
+        await closeWithoutRelease(owner, true);
+        await checkPreview(other);
+        assert.equal(await originalRole(), "edit");
+        const returning = await context.newPage();
+        await returning.addInitScript(path => {
+          const send = window.fetch.bind(window);
+          window.recoveryLog = [];
+          window.fetch = async (input, options) => {
+            const response = await send(input, options);
+            if (String(input) === path + "/claim-if-free" && (await response.clone().json()).mode === "edit") {
+              window.recoveryLog.push(new Headers(options.headers).get("X-OpenDirector-Recover"));
+              throw new TypeError("lost claim receipt");
+            }
+            if (String(input) === path && (options?.method ?? "GET") === "GET" && window.recoveryLog.length)
+              window.recoveryLog.push((await response.clone().json()).mode);
+            return response;
+          };
+        }, path + "/edit-session");
+        const reopened = await openEditor(url, returning);
+        assert.deepEqual(await returning.evaluate(() => window.recoveryLog), [guard, "edit"]);
+        assert.equal(await originalRole(), "preview");
+        await reopened.editor.filter({ hasText: first + next }).waitFor();
+        await saveLine(reopened.editor, a, next);
+        await closeWithoutRelease(reopened.page, false);
+        const independent = await openEditor(url, await other.newPage());
+        const b = await partitionFor(independent.page);
+        assert.ok(b);
+        assert.notEqual(a, b);
+        assert.equal(await draft(b), "");
+        assert.ok(!(await independent.editor.textContent()).includes(next));
+        await saveLine(independent.editor, b, first);
+        await closeWithoutRelease(independent.page, false);
+        const again = await openEditor(url, await other.newPage());
+        await again.editor.filter({ hasText: first }).waitFor();
+        await saveLine(again.editor, b, next + first);
+        assert.equal(await draft(a), next);
+        console.log("PASS", locale, "slow subscription, lost guard, release and claim receipts, private drafts");
+      } finally {
+        await other.close();
+      }
     };
 
     const checkPendingReload = async (kind) => {
@@ -587,6 +722,7 @@ try {
     };
 
     try {
+      await checkExitRecovery();
       await checkPendingReload("chat");
       await checkPendingReload("prompt");
       await checkFirstEdit();
@@ -920,11 +1056,7 @@ try {
       await until(() => reloadedLateEditor.textContent(), (text) => (text ?? "").includes(lateDraft),
         "preview reload must restore the locally kept draft");
 
-      const otherPartition = await browser.newContext({ locale, viewport: { width: 1280, height: 840 } });
-      await otherPartition.addInitScript((value) => {
-        localStorage.setItem("opendirector.modelSetup.v1", "dismissed");
-        localStorage.setItem("opendirector.locale.v1", value);
-      }, locale);
+      const otherPartition = await newProfile();
       try {
         const otherPage = await otherPartition.newPage();
         otherPage.setDefaultTimeout(20000);

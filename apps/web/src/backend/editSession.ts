@@ -1,5 +1,6 @@
 import { ApiError, request, rotateSession } from "./api.ts";
 import { stopDraftWrites } from "./chatDrafts.ts";
+import { guardEditingPage, withClosedEditor } from "./editRecovery.ts";
 import { tNow, type MessageKey } from "../i18n/messages.ts";
 
 export const idleClaimHeaders: Record<string, string> = globalThis.window?.opendirectorDesktop
@@ -110,6 +111,7 @@ export function getEditingState(projectId: string) {
 
 export function installEditingState(projectId: string, state: EditingState) {
   const previous = getEditingState(projectId);
+  if (state.mode === "edit") guardEditingPage(projectId);
   if (previous?.mode === state.mode && previous.available === state.available && previous.handoff?.id === state.handoff?.id) return;
   if (previous && previous.mode !== state.mode) stopDraftWrites(projectId);
   current = { projectId, state };
@@ -122,11 +124,32 @@ export async function readEditingState(projectId: string, init?: RequestInit) {
   }));
 }
 
+async function claimProject(projectId: string, guard?: string) {
+  return parseEditingState(await request<unknown>(`/creation/projects/${projectId}/edit-session/claim-if-free`, {
+    method: "POST", signal: AbortSignal.timeout(10000),
+    headers: guard ? { ...idleClaimHeaders, "X-OpenDirector-Recover": guard } : idleClaimHeaders,
+  }));
+}
+
 export async function claimIdleProject(projectId: string) {
   await rotateSession();
-  return parseEditingState(await request<unknown>(`/creation/projects/${projectId}/edit-session/claim-if-free`, {
-    method: "POST", headers: idleClaimHeaders, signal: AbortSignal.timeout(10000),
-  }));
+  return claimProject(projectId);
+}
+
+export function recoverClosedEditor(projectId: string, signal?: AbortSignal) {
+  return withClosedEditor(projectId, async guard => {
+    await rotateSession();
+    signal?.throwIfAborted();
+    try {
+      const state = await claimProject(projectId, guard);
+      if (state.mode === "edit" || signal?.aborted) return state;
+      await new Promise(resolve => setTimeout(resolve, HANDOFF_POLL_MS));
+      if (signal?.aborted) return state;
+      return await claimProject(projectId, guard);
+    } catch {
+      return readEditingState(projectId, { signal: AbortSignal.timeout(5000) });
+    }
+  });
 }
 
 function waitForPoll(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -194,8 +217,11 @@ export async function cancelEditHandoff(projectId: string, handoffId: string) {
 const ownershipRequests = new Map<string, Promise<EditingState>>();
 
 async function requestEditingOwnership(projectId: string, firstEdit?: AbortSignal): Promise<EditingState> {
+  firstEdit?.throwIfAborted();
+  const recovered = await recoverClosedEditor(projectId, firstEdit);
+  if (recovered?.mode === "edit") return recovered;
   // Each takeover uses a fresh write identity, even when returning to the same tab.
-  await rotateSession();
+  if (!recovered) await rotateSession();
   firstEdit?.throwIfAborted();
   const state = parseEditingState(await request<unknown>(
     `/creation/projects/${projectId}/edit-session${firstEdit ? "/first-edit" : ""}`,
