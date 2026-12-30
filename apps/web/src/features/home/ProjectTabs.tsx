@@ -81,13 +81,14 @@ export function ProjectTabs({ tabs, activeId, disabled, onSelect, onClose }: Pro
         <div className="od-project-tab-track">
           {tabs.map((tab, index) => {
             const name = projectDisplayName(t, tab.name, tab.defaultNameIndex);
+            const label = tab.unavailable ? t("home.retryTab", { name }) : name;
             const close = t("home.closeTab", { name });
             return (
               <div className="od-project-tab-item" data-tab-id={tab.id} key={tab.id} onKeyDown={event => navigate(event, index)}>
-                <button type="button" className="od-project-tab-open" title={name} disabled={disabled}
+                <button type="button" className="od-project-tab-open" title={label} aria-label={label} disabled={disabled}
                   tabIndex={(activeId ?? tabs[0].id) === tab.id ? 0 : -1}
                   aria-current={activeId === tab.id ? "page" : undefined} onClick={() => onSelect(tab.id)}>
-                  <CanvasIcon name="timeline" size={15} /><span>{name}</span>
+                  <CanvasIcon name={tab.unavailable ? "refresh" : "timeline"} size={15} /><span>{name}</span>
                 </button>
                 <button type="button" className="od-project-tab-close" disabled={disabled}
                   tabIndex={-1} aria-label={close} title={close} aria-keyshortcuts="Delete" onClick={() => onClose(tab.id)}>

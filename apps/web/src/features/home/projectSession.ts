@@ -1,8 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { WorkspaceProject } from "../../backend/workspace";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { LibraryView } from "./ProjectLibrary";
 
-export type ProjectTab = { id: string; name: string; defaultNameIndex?: number | null; visit?: number };
+export type ProjectTab = { id: string; name: string; defaultNameIndex?: number | null; visit?: number; unavailable?: boolean };
 const key = "opendirector.web.tabs.v1";
 
 function readTabs(): ProjectTab[] {
@@ -33,17 +32,7 @@ export function useProjectSession(onHome: () => void) {
     setTabs(items => items.map(item => item.id === id ? { id, name, visit: item.visit } : item));
   }
 
-  const syncCatalog = useCallback((projects: WorkspaceProject[], restored?: ReadonlySet<ProjectTab>) => {
-    const catalog = new Map(projects.map(project => [project.id, project]));
-    setTabs(items => items.flatMap(tab => {
-      if (restored && !restored.has(tab)) return [tab];
-      const { id, visit } = tab;
-      const project = catalog.get(id);
-      return project ? [{ id, visit, name: project.name, defaultNameIndex: project.defaultNameIndex }] : [];
-    }));
-  }, []);
-
-  return { tabs, setTabs, remove, rename, syncCatalog, library, onHome };
+  return { tabs, setTabs, remove, rename, library, onHome };
 }
 
 export const ProjectSession = createContext<ReturnType<typeof useProjectSession> | null>(null);

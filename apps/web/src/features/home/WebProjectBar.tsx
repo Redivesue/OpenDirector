@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from "react";
-import { listWorkspaceProjects } from "../../backend/workspace";
+import { useLayoutEffect } from "react";
+import { useTabCatalog } from "./useTabCatalog";
 import { useT } from "../../i18n/I18nProvider";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { HomeIcon } from "./HomeIcon";
@@ -17,17 +17,9 @@ type Props = {
 
 export function WebProjectBar({ active, disabled, onHome, onBlank, onSelect }: Props) {
   const t = useT();
-  const { tabs, setTabs, remove, syncCatalog } = useOpenTabs();
+  const { tabs, setTabs, remove } = useOpenTabs();
   const { id, name, defaultNameIndex } = active;
-  const [restored] = useState(() => new Set(tabs.filter(tab => tab.id !== id)));
-  useEffect(() => {
-    if (!restored.size) return;
-    let cancelled = false;
-    listWorkspaceProjects().then(result => {
-      if (!cancelled) syncCatalog(result.projects, restored);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [restored, syncCatalog]);
+  useTabCatalog({ activeId: id });
 
   useLayoutEffect(() => {
     setTabs(items => {
@@ -41,7 +33,8 @@ export function WebProjectBar({ active, disabled, onHome, onBlank, onSelect }: P
   async function close(target: string) {
     if (target !== id) return remove(target);
     const index = tabs.findIndex(tab => tab.id === target);
-    const next = tabs[index + 1] ?? tabs[index - 1];
+    const next = tabs.slice(index + 1).find(tab => !tab.unavailable) ??
+      tabs.slice(0, index).reverse().find(tab => !tab.unavailable);
     if (!next) return onHome(true);
     if (await onSelect(next.id)) remove(target);
   }

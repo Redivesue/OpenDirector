@@ -41,6 +41,7 @@ export const canvasWorkspace = {
   "home.scrollTabsLeft": "向左滚动标签",
   "home.scrollTabsRight": "向右滚动标签",
   "home.openTabs": "打开的项目",
+  "home.retryTab": "{name} 暂时不可用，点击重试",
   "home.searchTabs": "搜索标签",
   "home.tabQuery": "搜索已打开的项目",
   "home.backToTab": "切回",

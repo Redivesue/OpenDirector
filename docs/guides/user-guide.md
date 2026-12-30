@@ -14,6 +14,8 @@ The **Open a canvas** cards show a recent visible image or video frame, then fal
 
 The web app keeps **Home** pinned in the top bar. Select a project to open a tab or return to its existing tab. The × closes the tab and leaves the project in **Projects**. Closing the active tab selects its right neighbor, then its left neighbor if needed. Closing the last tab returns you to Home. Switching languages changes how default project names appear. Names you choose stay as written.
 
+If a project is temporarily unavailable, its tab keeps its place and shows a retry icon. Select the tab to try opening it again. If a new blank project fails to open, retry from the same workspace using either the top bar or the project menu.
+
 With two or more projects open, select **Search tabs** in the top bar. Search by title, episode number or several words separated by spaces. The list prioritizes recent projects while the tabs stay in place. Select **Back to** and the displayed project name to return to the previous project. Select it again to alternate between the two. Accepted image and video jobs continue while you work in another project. Return to see progress and results.
 
 In the editor, **Switch project** accepts the same names and codes. Only automatic names change with the interface language. A name you enter stays as written.

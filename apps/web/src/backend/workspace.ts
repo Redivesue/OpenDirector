@@ -116,6 +116,8 @@ export async function openWorkspaceProject(project: Pick<WorkspaceProject, "id">
   const document = await openBackendProjectCanvas(project.id, () =>
     readWorkspaceDocument(project),
   );
+  if (peekWorkspaceProjects()?.unreadable.some(item => item.id === project.id))
+    invalidateWorkspaceProjects();
   try {
     localStorage.setItem(lastKey, project.id);
   } catch {

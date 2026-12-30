@@ -40,6 +40,7 @@ export const canvasWorkspace = {
   "home.scrollTabsLeft": "Scroll tabs left",
   "home.scrollTabsRight": "Scroll tabs right",
   "home.openTabs": "Open projects",
+  "home.retryTab": "{name} is unavailable. Click to retry.",
   "home.searchTabs": "Search tabs",
   "home.tabQuery": "Search open projects",
   "home.backToTab": "Back to",

@@ -26,15 +26,15 @@ export function TabSwitcher({ activeId, disabled, onSelect }: Props) {
     const entries = tabs.map((tab, index) => {
       const name = projectDisplayName(t, tab.name, tab.defaultNameIndex);
       counts.set(name, (counts.get(name) ?? 0) + 1);
-      return { id: tab.id, name, index, visit: tab.visit ?? 0, text: normalizeProjectName(name) };
+      return { id: tab.id, name, index, unavailable: tab.unavailable, visit: tab.visit ?? 0, text: normalizeProjectName(name) };
     });
     entries.sort((a, b) => b.visit - a.visit || b.index - a.index);
-    const previous = entries.findIndex(entry => entry.id !== activeId);
+    const previous = activeId ? entries.findIndex(entry => entry.id !== activeId && !entry.unavailable) : -1;
     if (previous > 0) entries.unshift(...entries.splice(previous, 1));
-    return { entries, counts };
+    return { entries, counts, previous: previous < 0 ? undefined : entries[0] };
   }, [tabs, activeId, t]);
 
-  const previous = activeId ? recent.entries.find(entry => entry.id !== activeId) : undefined;
+  const { previous } = recent;
   const needle = normalizeProjectName(query);
   const matches = useMemo(() => !needle ? recent.entries : recent.entries
     .filter(entry => matchesProjectName(entry.name, needle))
@@ -120,15 +120,17 @@ export function TabSwitcher({ activeId, disabled, onSelect }: Props) {
           </div>
           <div role="listbox" aria-label={t("home.openTabs")} id={id + "-tabs"}>
             {matches.map((item, index) => (
-              <div key={item.id} role="option" id={id + item.id} title={item.name}
+              <div key={item.id} role="option" id={id + item.id}
+                title={item.unavailable ? t("home.retryTab", { name: item.name }) : item.name}
                 aria-selected={selected?.id === item.id}
                 onMouseDown={event => event.preventDefault()}
                 onMouseMove={() => setHighlight(index)}
                 onClick={() => choose(item.id)}>
-                <CanvasIcon name="timeline" size={16} />
+                <CanvasIcon name={item.unavailable ? "refresh" : "timeline"} size={16} />
                 <span>{item.name}</span>
                 {recent.counts.get(item.name)! > 1 && <small>{t("home.tabNumber", { index: item.index + 1 })}</small>}
-                {item.id === activeId ? <small>{t("home.currentTab")}</small> :
+                {item.unavailable ? <small>{t("common.retry")}</small> :
+                  item.id === activeId ? <small>{t("home.currentTab")}</small> :
                   item.id === previous?.id && <small>{t("home.previousTab")}</small>}
               </div>
             ))}

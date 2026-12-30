@@ -1,13 +1,14 @@
 import { useOpenTabs } from "./projectSession";
-import { useEffect, useRef, useState } from "react";
+import { useTabCatalog } from "./useTabCatalog";
+import { useRef, useState } from "react";
 import { errorMessage } from "../../backend/api";
 import { conversation, conversationIsEmpty, saveChatDraft } from "../../backend/chat";
 import { draftOf } from "../../backend/chatDrafts";
 import { getEditingState } from "../../backend/editSession";
 import { releaseBackendProject } from "../../backend/projects";
 import {
-  lastWorkspaceProjectId, listWorkspaceProjects,
-  openWorkspaceProject, primeInitialWorkspace, renameWorkspaceProject, workspaceProjection, workspaceProjectPath, type WorkspaceProjectList,
+  lastWorkspaceProjectId,
+  openWorkspaceProject, primeInitialWorkspace, renameWorkspaceProject, workspaceProjection, workspaceProjectPath,
 } from "../../backend/workspace";
 import { ensureNewProject } from "./newProject";
 import { useT, type Translate } from "../../i18n/I18nProvider";
@@ -70,29 +71,14 @@ async function openFromHome(action: Action, idea: string, t: Translate) {
 
 export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void }) {
   const t = useT();
-  const { syncCatalog, rename } = useOpenTabs();
+  const { rename } = useOpenTabs();
   const [idea, setIdea] = useState(readIdea);
-  const [catalog, setCatalog] = useState<WorkspaceProjectList>();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(pendingCreation);
   const [error, setError] = useState("");
-  const [catalogError, setCatalogError] = useState("");
   const [reload, setReload] = useState(0);
-  const [settledReload, setSettledReload] = useState<number>();
+  const { catalog, setCatalog, catalogError, loading } = useTabCatalog({ reload });
   const running = useRef(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setCatalogError("");
-    listWorkspaceProjects({ fresh: true }).then(result => {
-      if (cancelled) return;
-      setCatalog(result);
-      syncCatalog(result.projects);
-    }).catch(reason => {
-      if (!cancelled) setCatalogError(errorMessage(reason));
-    }).finally(() => { if (!cancelled) setSettledReload(reload); });
-    return () => { cancelled = true; };
-  }, [reload, syncCatalog]);
 
   function changeIdea(text: string) {
     setIdea(text);
@@ -144,7 +130,7 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
         setReload(value => value + 1);
       }
     }}
-    lastId={lastWorkspaceProjectId()} loading={settledReload !== reload}
+    lastId={lastWorkspaceProjectId()} loading={loading}
     openingId={busy ? pending?.id : undefined}
     busy={busy} idea={idea} onIdeaChange={changeIdea}
     error={catalogError ? (catalog ? t("canvas.project.refreshFailed") : catalogError) : error || (!busy && pending ? t("home.resume") : "")}

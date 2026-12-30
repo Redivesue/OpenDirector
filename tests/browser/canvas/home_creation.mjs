@@ -436,6 +436,109 @@ async function checkLostResponse(stage) {
   assert.equal(await input.inputValue(), "");
 }
 
+async function checkTabCanvasSaves(id, otherId, tab, active) {
+  const path = projects + "/" + id;
+  const open = target => tab(target).locator(".od-project-tab-open");
+  await page.locator('.cw-rail [data-node-kind="text"]').click();
+  const [item] = (await waitForProject(path, project => project.canvasItems.length === 1)).canvasItems;
+  const node = page.locator(`.react-flow__node[data-id="${item.id}"]`);
+  const savedItem = async () => (await read(path)).canvasItems.find(candidate => candidate.id === item.id);
+
+  const leave = async (editor, value, operation, destination) => {
+    const commands = `**/${path}/commands`;
+    const matches = request => request.method() === "POST" && request.url().endsWith("/" + path + "/commands") &&
+      request.postDataJSON().payload?.operations?.some(op => op.type === operation && op.payload.itemId === item.id &&
+        (operation !== "canvas.update" || op.payload.title === value));
+    const held = Promise.withResolvers();
+    const delay = route => matches(route.request()) ? held.resolve(route) : route.continue();
+    await page.route(commands, delay);
+    try {
+      await editor.fill(value);
+      assert.ok(await editor.evaluate(field => document.activeElement === field));
+      const opened = opens.length;
+      await Promise.all([page.waitForRequest(matches, { timeout: 10000 }), destination.click()]);
+      const request = await held.promise;
+      try {
+        await page.locator('.cw-workspace[aria-busy="true"]').waitFor({ timeout: 5000 });
+        const pending = await savedItem();
+        if (operation === "canvas.update") assert.equal(pending.title, item.title);
+        else assert.deepEqual(pending.binding, item.binding);
+        assert.equal(await open(id).getAttribute("aria-current"), "page");
+        assert.ok(await destination.isDisabled());
+        assert.equal(page.url(), base + "/projects/" + id);
+        assert.equal(opens.length, opened, "a project cannot open before the canvas save completes");
+      } finally {
+        await request.continue();
+      }
+    } finally {
+      await page.unroute(commands, delay);
+    }
+  };
+
+  const title = "开场镜头";
+  await node.locator(".cw-node-title").dblclick();
+  await leave(node.locator(".cw-node-title-input"), title, "canvas.update", open(otherId));
+  await active(otherId, 2);
+  assert.equal((await savedItem()).title, title);
+  await open(id).click();
+  await active(id, 2);
+  assert.equal(await node.locator(".cw-node-title").innerText(), title);
+
+  const text = "清晨，镜头沿街道缓慢推进。";
+  await node.locator(".cw-text-display").dblclick();
+  await leave(node.locator(".cw-text-editor"), text, "canvas.materialize", page.locator(".cw-home"));
+  await page.waitForURL(base + "/?home");
+  const { binding } = await savedItem();
+  const asset = binding.role === "generation" ? binding.materialOverride : binding.objectRef;
+  assert.equal(await read(path + "/assets/" + asset.assetId + "/text"), text);
+  await open(id).click();
+  await active(id, 2);
+  await node.locator(".cw-text-display").filter({ hasText: text }).waitFor();
+}
+
+async function checkTabRecovery(first, second, manual, tab, active) {
+  const catalogUrl = "**/api/creation/projects";
+  const savedSecond = () => page.evaluate(id =>
+    JSON.parse(sessionStorage.getItem("opendirector.web.tabs.v1")).find(tab => tab.id === id), second);
+  const visit = (await savedSecond()).visit;
+  const result = await read(projects);
+  const project = result.projects.find(item => item.id === second);
+  result.projects = result.projects.filter(item => item.id !== second);
+  result.unreadable.push({ ...project, reason: "Storage recovery required" });
+  const blockSecond = route => route.fulfill({ json: result });
+  await page.route(catalogUrl, blockSecond);
+  await page.reload();
+  await tab(first).waitFor();
+  const retry = tab(second).getByRole("button", { name: /Unavailable.*retry/i });
+  await retry.waitFor({ timeout: 5000 });
+  await page.locator(".od-tab-search").click();
+  await page.locator(".od-tab-picker").getByRole("option").filter({ hasText: manual }).getByText("Retry").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".cw-language-toggle button").first().click();
+  await tab(second).getByRole("button", { name: /暂时不可用.*重试/ }).waitFor();
+  await page.locator(".cw-language-toggle button").last().click();
+  await page.locator(".cw-home").click();
+  await home.locator(".od-home-project").first().waitFor();
+  await retry.waitFor();
+  assert.equal((await savedSecond()).visit, visit);
+  await Promise.all([
+    page.waitForResponse(catalogUrl),
+    tab(first).locator(".od-project-tab-open").click(),
+  ]);
+  await active(first, 2);
+  await page.unroute(catalogUrl, blockSecond);
+  await retry.click();
+  await active(second, 2);
+  assert.equal(await tab(second).locator(".od-project-tab-open").getAttribute("title"), manual);
+  await page.locator(".cw-project-chevron").click();
+  await page.getByRole("menuitemradio", { name: manual, exact: true }).waitFor();
+  await page.locator(".cw-project-create:enabled").waitFor();
+  assert.equal(await page.locator(".cw-project-cleanup").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator(".od-tab-back").click();
+  await active(first, 2);
+}
+
 async function checkProjectTabs() {
   const tabs = page.locator(".od-project-tab-item[data-tab-id]");
   const tab = id => page.locator(`.od-project-tab-item[data-tab-id="${id}"]`);
@@ -469,16 +572,25 @@ async function checkProjectTabs() {
   await active(first, 1);
 
   const rejectOpen = route => route.fulfill({ status: 503, json: { detail: "Unavailable" } });
-  await page.route("**/open-canvas", rejectOpen, { times: 1 });
+  await page.route("**/open-canvas", rejectOpen, { times: 2 });
   const newTab = page.locator(".od-home-blank");
-  const rejected = page.waitForResponse(r => r.url().endsWith("/open-canvas") && r.status() === 503);
-  await newTab.click();
-  await rejected;
-  await active(first, 1);
-  await newTab.click();
-  await tabs.nth(1).waitFor();
+  const fromSelector = async () => {
+    await page.locator(".cw-project-chevron").click();
+    await page.locator(".cw-project-create").click();
+  };
+  for (const create of [() => newTab.click(), fromSelector]) {
+    const rejected = page.waitForResponse(r => r.url().endsWith("/open-canvas") && r.status() === 503);
+    await create();
+    await rejected;
+    await active(first, 1);
+    assert.equal(creates.length, before + 2, "retry must reopen the pending project");
+  }
   const second = creates[before + 1];
+  await fromSelector();
+  await page.locator(".cw-project-name-editor input").press("Escape");
+  assert.equal(creates.length, before + 2, "the selector must reuse the same creation ID");
   await active(second, 2);
+  await checkTabCanvasSaves(second, first, tab, active);
   const original = (await read(projects + "/" + first)).project;
   const manual = "未命名项目（87）";
   await page.locator(".cw-project-name").click();
@@ -532,6 +644,7 @@ async function checkProjectTabs() {
   await tab(missing).waitFor({ state: "detached", timeout: 10000 });
   await back.getByText(manual, { exact: true }).waitFor({ state: "attached" });
   await active(first, 2);
+  await checkTabRecovery(first, second, manual, tab, active);
   await back.click();
   await active(second, 2);
   await search.click();

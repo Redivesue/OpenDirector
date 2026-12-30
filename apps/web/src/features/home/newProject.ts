@@ -9,8 +9,9 @@ function defaultName(suffix: number) {
 
 export async function ensureNewProject(id: string, t: Translate) {
   const { projects, unreadable } = await listWorkspaceProjects({ fresh: true });
-  if (!projects.some(p => p.id === id)) {
-    const names = new Set([...projects, ...unreadable].map(p => p.name.toLowerCase()));
+  const entries = [...projects, ...unreadable];
+  if (!entries.some(p => p.id === id)) {
+    const names = new Set(entries.map(p => p.name.toLowerCase()));
     const indices = new Set(projects.map(p => p.defaultNameIndex));
     let index = 1;
     while (
