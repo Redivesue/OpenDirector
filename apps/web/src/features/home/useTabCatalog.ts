@@ -27,7 +27,7 @@ export function useTabCatalog({ reload = 0, activeId }: { reload?: number; activ
         if (restored && (!initial || initial.visit !== visit || initial.name !== tab.name)) return [tab];
         const project = projects.get(id);
         if (project) return [{ id, visit, name: project.name, defaultNameIndex: project.defaultNameIndex }];
-        return unavailable.has(id) ? [{ ...tab, unavailable: true }] : [];
+        return unavailable.has(id) || unavailable.has(null) ? [{ ...tab, unavailable: true }] : [];
       }));
     }).catch(reason => {
       if (!cancelled && !restored) setCatalogError(errorMessage(reason));

@@ -500,11 +500,32 @@ async function checkTabRecovery(first, second, manual, tab, active) {
   const catalogUrl = "**/api/creation/projects";
   const savedSecond = () => page.evaluate(id =>
     JSON.parse(sessionStorage.getItem("opendirector.web.tabs.v1")).find(tab => tab.id === id), second);
-  const visit = (await savedSecond()).visit;
   const result = await read(projects);
   const project = result.projects.find(item => item.id === second);
   result.projects = result.projects.filter(item => item.id !== second);
   result.unreadable.push({ ...project, reason: "Storage recovery required" });
+  const verifyReopened = async () => {
+    await active(second, 2);
+    assert.equal(await tab(second).locator(".od-project-tab-open").getAttribute("title"), manual);
+    await page.locator(".cw-project-chevron").click();
+    await page.getByRole("menuitemradio", { name: manual, exact: true, checked: true }).waitFor({ timeout: 5000 });
+    await page.locator(".cw-project-create:enabled").waitFor();
+    assert.equal(await page.locator(".cw-project-cleanup").count(), 0);
+    await page.keyboard.press("Escape");
+    await page.locator(".od-tab-back").click();
+    await active(first, 2);
+  };
+  const held = Promise.withResolvers();
+  await page.route(catalogUrl, route => held.resolve(route), { times: 1 });
+  await page.reload();
+  await active(first, 2);
+  const stale = await held.promise;
+  await tab(second).locator(".od-project-tab-open").click();
+  await active(second, 2);
+  await Promise.all([page.waitForResponse(catalogUrl), stale.fulfill({ json: result })]);
+  await verifyReopened();
+
+  const visit = (await savedSecond()).visit;
   const blockSecond = route => route.fulfill({ json: result });
   await page.route(catalogUrl, blockSecond);
   await page.reload();
@@ -517,10 +538,12 @@ async function checkTabRecovery(first, second, manual, tab, active) {
   await page.locator(".cw-language-toggle button").first().click();
   await tab(second).getByRole("button", { name: /暂时不可用.*重试/ }).waitFor();
   await page.locator(".cw-language-toggle button").last().click();
+  result.unreadable[0].id = null;
   await page.locator(".cw-home").click();
   await home.locator(".od-home-project").first().waitFor();
-  await retry.waitFor();
+  await retry.waitFor({ timeout: 5000 });
   assert.equal((await savedSecond()).visit, visit);
+  result.unreadable[0].id = second;
   await Promise.all([
     page.waitForResponse(catalogUrl),
     tab(first).locator(".od-project-tab-open").click(),
@@ -528,15 +551,7 @@ async function checkTabRecovery(first, second, manual, tab, active) {
   await active(first, 2);
   await page.unroute(catalogUrl, blockSecond);
   await retry.click();
-  await active(second, 2);
-  assert.equal(await tab(second).locator(".od-project-tab-open").getAttribute("title"), manual);
-  await page.locator(".cw-project-chevron").click();
-  await page.getByRole("menuitemradio", { name: manual, exact: true }).waitFor();
-  await page.locator(".cw-project-create:enabled").waitFor();
-  assert.equal(await page.locator(".cw-project-cleanup").count(), 0);
-  await page.keyboard.press("Escape");
-  await page.locator(".od-tab-back").click();
-  await active(first, 2);
+  await verifyReopened();
 }
 
 async function checkProjectTabs() {
@@ -639,6 +654,11 @@ async function checkProjectTabs() {
     saved.splice(1, 0, { id: missing, name: "Deleted project" });
     sessionStorage.setItem(key, JSON.stringify(saved));
   }, { second, missing });
+  const partial = await read(projects);
+  partial.unreadable.push({ id: null, name: "Unidentified", path: "/fixture", reason: "Missing manifest" });
+  await page.route("**/api/creation/projects", route => route.fulfill({ json: partial }), { times: 1 });
+  await page.reload();
+  await tab(missing).getByRole("button", { name: /Unavailable.*retry/i }).waitFor({ timeout: 5000 });
   await page.reload();
   await tab(first).waitFor();
   await tab(missing).waitFor({ state: "detached", timeout: 10000 });
