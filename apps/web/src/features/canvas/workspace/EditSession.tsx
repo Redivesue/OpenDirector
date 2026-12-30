@@ -4,7 +4,8 @@ import { errorMessage, sessionId } from "../../../backend/api.ts";
 import { creationClient } from "../../../backend/creationClient.ts";
 import {
   type EditingState, type EditHandoffNotice, claimIdleProject, confirmEditHandoff, getEditingState,
-  installEditingState, isHandoffLocked, lockHandoff, readEditingState, recoverClosedEditor, takeEditingOwnership,
+  installEditingState, isHandoffLocked, lockHandoff, readEditingState, takeEditingOwnership,
+  DisconnectedEditor, recoverClosedEditor, recoverEditingOwnership,
 } from "../../../backend/editSession.ts";
 import { activeBackendProjectId, serializeSessionChange } from "../../../backend/projects.ts";
 import type { WorkspaceRuntime } from "./runtimeTypes.ts";
@@ -23,6 +24,7 @@ export function useEditSession(rt: WorkspaceRuntime) {
   const [working, setWorking] = useState(false);
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recovery, setRecovery] = useState<{ project: string; id: string }>();
   const pending = useRef(false);
   const intent = useRef<AbortController | null>(null);
   const lastHandoff = useRef<string | undefined>(undefined);
@@ -172,9 +174,11 @@ export function useEditSession(rt: WorkspaceRuntime) {
     pending.current = true;
     setWorking(true);
     setError("");
+    setRecovery(undefined);
     try {
       await operation();
     } catch (error) {
+      if (error instanceof DisconnectedEditor) setRecovery({ project: doc.id, id: error.handoffId });
       setError(errorMessage(error));
     } finally {
       pending.current = false;
@@ -242,19 +246,24 @@ export function useEditSession(rt: WorkspaceRuntime) {
   rt.firstEdit = ready && !switching && getEditingState(doc.id)?.mode === "preview" &&
     !window.opendirectorDesktop && !isLanWorkspace() ? firstEdit : undefined;
 
+  const request = (recoveryId?: string) => run(() => serializeSessionChange(async () => {
+    if (activeBackendProjectId() !== doc.id) return;
+    try {
+      installEditingState(doc.id, recoveryId
+        ? await recoverEditingOwnership(doc.id, recoveryId)
+        : await takeEditingOwnership(doc.id));
+    } finally {
+      creationClient(doc.id).restartSubscription();
+    }
+  }));
+
   return {
     cancel: intent.current ? () => intent.current?.abort() : undefined,
     working: working || handoffBusy,
     handoffBusy,
     error,
-    request: () => run(() => serializeSessionChange(async () => {
-      if (activeBackendProjectId() !== doc.id) return;
-      try {
-        installEditingState(doc.id, await takeEditingOwnership(doc.id));
-      } finally {
-        creationClient(doc.id).restartSubscription();
-      }
-    })),
+    request: () => request(),
+    recover: recovery?.project === doc.id ? () => request(recovery.id) : undefined,
   };
 }
 
