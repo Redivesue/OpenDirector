@@ -884,6 +884,36 @@ test("navigation protects unfinished edits, failed saves and lost leases while p
   await saveBeforeNavigation(rt);
 });
 
+test("preview navigation rechecks the stored draft before leaving local edits or a conflict", async (t) => {
+  const id = crypto.randomUUID();
+  const server = conversation(id);
+  installEditingState(id, { mode: "preview" });
+  const rt = runtimeFor(id, document(id), { persist: () => assert.fail("unexpected write") });
+  const blocked = () => assert.rejects(saveBeforeNavigation(rt, true), /switchSaveFailed/);
+  primeChatDraft(id, server);
+  rememberChat(id, { ...server, draft: "local edit" });
+  const key = Array.from({ length: storage.length }, (_, i) => storage.key(i)!).find(k => k.includes(id))!;
+  const original = storage.getItem(key)!;
+  const record = JSON.parse(original);
+  await saveBeforeNavigation(rt, true);
+  storage.removeItem(key);
+  await blocked();
+  storage.setItem(key, original);
+  const remote = { ...server, draft: "new owner" };
+  assert.equal(primeChatDraft(id, remote).draft, remote.draft);
+  await saveBeforeNavigation(rt, true);
+  const denied = t.mock.method(storage, "getItem", () => { throw new Error("storage blocked"); });
+  await blocked();
+  denied.mock.restore();
+  storage.setItem(key, JSON.stringify({ ...record, generation: crypto.randomUUID() }));
+  await blocked();
+  storage.setItem(key, JSON.stringify({ ...record, draft: { ...record.draft, draft: "replacement" } }));
+  await blocked();
+  storage.setItem(key, original);
+  await saveBeforeNavigation(rt, true);
+  assert.equal(readChatDraftBackup(id, server.conversationId)?.draft, "local edit");
+});
+
 test("only an unchanged preview restored from the same backup can leave a canvas conflict", async (t) => {
   const id = crypto.randomUUID();
   const node = createNode("text");

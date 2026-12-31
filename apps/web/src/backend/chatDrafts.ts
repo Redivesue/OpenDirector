@@ -232,6 +232,15 @@ export function chatDraftMemoryOnly(projectId: string) {
   return !!cid && memoryOnly.has(backupKey(projectId, cid));
 }
 
+export function canLeaveChatPreview(projectId: string) {
+  if (chatDraftPending(projectId) || chatDraftMemoryOnly(projectId)) return false;
+  const entry = latest.get(projectId);
+  if (!entry?.backup) return !chatDraftDirty(projectId) && !entry?.conflict;
+  const stored = readBackup(projectId, entry.value.conversationId);
+  const snapshot = (record: Backup) => JSON.stringify({ ...record, stale: !!record.stale });
+  return !!stored && snapshot(stored) === snapshot(entry.backup);
+}
+
 export function resolveChatDraft(projectId: string, preferLocal: boolean) {
   const entry = latest.get(projectId);
   if (!entry?.conflict || !entry.backup ||

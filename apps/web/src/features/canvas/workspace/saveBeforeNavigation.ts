@@ -1,5 +1,5 @@
 import {
-  chatDraftConflict, chatDraftDirty, chatDraftMemoryOnly, chatDraftPending, settleChatDraft, waitChatDraft,
+  canLeaveChatPreview, chatDraftConflict, chatDraftDirty, settleChatDraft, waitChatDraft,
 } from "../../../backend/chatDrafts.ts";
 import { getEditingState, isHandoffLocked } from "../../../backend/editSession.ts";
 import { workspaceProjection } from "../../../backend/workspace.ts";
@@ -23,7 +23,7 @@ export async function saveBeforeNavigation(rt: WorkspaceRuntime, samePage = fals
   };
   assertReady();
   if (mode === "preview") {
-    if (rt.saveQueue.current?.busy || chatDraftPending(projectId) || chatDraftMemoryOnly(projectId)) throw failed();
+    if (rt.saveQueue.current?.busy || !canLeaveChatPreview(projectId)) throw failed();
     const pending = getPendingRebase();
     const baseline = workspaceProjection(projectId).baseline;
     if (pending?.projectId === projectId) {
