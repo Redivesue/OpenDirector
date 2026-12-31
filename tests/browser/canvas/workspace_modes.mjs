@@ -861,6 +861,7 @@ try {
     assert.deepEqual(await downloaded.body(), bytes);
     await until(state, value => value.canvasItems.some(item =>
       item.binding?.objectRef?.assetId === assets[0].id), `canvas item for ${name}`);
+    await page.locator(".cw-save-status .saved").waitFor({ state: "attached" });
     assert.equal(fileChoosers, choosersBefore + 1, "no second chooser opens before the upload completes");
   }
   // Exercise the desktop project's sidebar alongside the same chat components.
