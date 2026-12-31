@@ -1392,14 +1392,24 @@ test("assistant_sessions", async () => {
     const adjustmentPath = /\/adjust-plan$/;
     await rejectSubmission(adjustmentPath, saveRevision, 503, { detail: "Try again" });
     await until(() => saveRevision.isEnabled(), Boolean, "Resume editing after a revision rejection");
+    const checkPlanBlocksHome = async () => {
+      const blocked = page.getByText("请先完成当前编辑或等待保存完成，再切换项目。", { exact: true });
+      await blocked.waitFor({ state: "hidden" });
+      await page.locator(".cw-home").click();
+      await blocked.or(page.locator(".od-home")).waitFor();
+      assert.ok(await blocked.isVisible(), "Home would discard the unsaved plan revision");
+    };
+    await checkPlanBlocksHome();
+    assert.equal(await lastStep.inputValue(), "检查 8 秒结尾");
+    assert.equal(await resultChoice.inputValue(), "redo");
     const partialSession = await historyEntry(partial);
-    const returnToRevision = async (draft) => {
-      await switchAway(partial, draft);
+    const returnToRevision = async () => {
       await history.click();
       await partialSession.click();
       await revisionForm.waitFor();
     };
     await resultChoice.selectOption("keep");
+    await switchAway(partial);
     await returnToRevision();
     const restoredChoice = await resultChoice.inputValue();
     assert.equal(await lastStep.inputValue(), "检查 8 秒结尾");
@@ -1421,7 +1431,9 @@ test("assistant_sessions", async () => {
       ["keep", "keep", "检查 8 秒结尾的署名"]);
     assert.equal((await api(path)).tasks[0].planRevision, partialTask.planRevision);
     const revisionRoute = await holdRequest(adjustmentPath, saveRevision);
-    await returnToRevision("独立的会话草稿");
+    await switchAway(partial, "独立的会话草稿");
+    await checkPlanBlocksHome();
+    await returnToRevision();
     assert.equal(await lastStep.inputValue(), "检查 8 秒结尾的署名");
     assert.equal(await resultChoice.inputValue(), "keep");
     assert.equal(await lastStep.isEditable(), false);
@@ -1439,6 +1451,7 @@ test("assistant_sessions", async () => {
     assert.deepEqual(adjustment.retainStepIds, [partialTask.plan.steps[0].id]);
     await adjust.click();
     await lastStep.fill("检查十二秒结尾的署名");
+    await switchAway(partial);
     await returnToRevision();
     assert.equal(await lastStep.inputValue(), "检查十二秒结尾的署名");
     assert.equal(await unsaved.count(), 0);

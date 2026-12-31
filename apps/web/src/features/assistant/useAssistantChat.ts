@@ -338,9 +338,10 @@ export function useAssistantChat(
 
   useLayoutEffect(() => watchPendingInput(
     projectId,
-    () => !!editing || uploading.current || switching.current || !!staged.current || (submitting.current && !started) ||
+    action => !!editing || uploading.current || switching.current || !!staged.current || (submitting.current && !started) ||
+      (action === "navigate" && planDrafts.hasEdits()) ||
       (!!unapplied && readFirstEditText(projectId, "Chat") !== unapplied),
-  ), [projectId, editing, started, unapplied]);
+  ), [projectId, editing, started, unapplied, planDrafts]);
   const canWrite = useRef(!readOnly);
   canWrite.current = !readOnly && !draftConflict && !staged.current;
   const refreshConversations = useCallback(async (saveDraft = false) => {
@@ -1382,6 +1383,7 @@ export function useAssistantChat(
     try {
       const next = await deleteConversation(projectId, id);
       if (!alive.current) return false;
+      planDrafts.discardConversation(id);
       setThreads(next.items);
       setCleanupPending(next.cleanupPending?.length ?? 0);
       if (browsingConversation?.conversationId === id) setBrowsingConversation(null);

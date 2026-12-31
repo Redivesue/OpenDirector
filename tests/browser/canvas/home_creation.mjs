@@ -688,7 +688,7 @@ async function checkProjectTabs() {
     const key = "opendirector.web.tabs.v1";
     const saved = JSON.parse(sessionStorage.getItem(key));
     saved.find(tab => tab.id === second).name = "Outdated title";
-    saved.splice(1, 0, { id: missing, name: "Deleted project" });
+    saved.splice(1, 0, { id: missing, name: "未命名项目" });
     sessionStorage.setItem(key, JSON.stringify(saved));
   }, { second, missing });
   const partial = await read(projects);
@@ -696,6 +696,9 @@ async function checkProjectTabs() {
   await page.route("**/api/creation/projects", route => route.fulfill({ json: partial }), { times: 1 });
   await page.reload();
   await tab(missing).getByRole("button", { name: /Unavailable.*retry/i }).waitFor({ timeout: 5000 });
+  await search.click();
+  await query.fill("未命名项目");
+  assert.deepEqual(await picker.getByRole("option").locator("span").allTextContents(), [manual, "未命名项目"]);
   await page.reload();
   await tab(first).waitFor();
   await tab(missing).waitFor({ state: "detached", timeout: 10000 });

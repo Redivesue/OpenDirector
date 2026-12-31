@@ -59,8 +59,8 @@ export async function saveAndPublishCanvas(
   }
 }
 
-export function workspaceInputPending(rt: WorkspaceRuntime) {
-  return hasPendingInput(rt.historyRef.current.present.id) || rt.projectRenaming ||
+export function workspaceInputPending(rt: WorkspaceRuntime, action: "handoff" | "navigate" = "handoff") {
+  return hasPendingInput(rt.historyRef.current.present.id, action) || rt.projectRenaming ||
     rt.interacting || Boolean(rt.editing || rt.historyRef.current.transaction) ||
     Boolean(rt.pointerGesture.current?.active) || rt.editorSaving.current ||
     Boolean(rt.importAbort.current) || rt.subjectLibraryBusy || rt.historyReplaying;

@@ -15,7 +15,7 @@ export async function saveBeforeNavigation(rt: WorkspaceRuntime, samePage = fals
   const mode = getEditingState(projectId)?.mode;
   const failed = () => new Error(rt.t("canvas.workspace.error.switchSaveFailed"));
   const assertReady = () => {
-    if (workspaceInputPending(rt) || isHandoffLocked(projectId)) {
+    if (workspaceInputPending(rt, "navigate") || isHandoffLocked(projectId)) {
       throw new Error(rt.t("canvas.workspace.error.switchPendingInput"));
     }
     if (current().id !== projectId || getEditingState(projectId)?.mode !== mode) throw failed();

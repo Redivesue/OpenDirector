@@ -26,19 +26,19 @@ export function TabSwitcher({ activeId, disabled, onSelect }: Props) {
     const entries = tabs.map((tab, index) => {
       const name = projectDisplayName(t, tab.name, tab.defaultNameIndex);
       counts.set(name, (counts.get(name) ?? 0) + 1);
-      return { id: tab.id, name, index, unavailable: tab.unavailable, visit: tab.visit ?? 0, text: normalizeProjectName(name) };
+      return { id: tab.id, name, index, unavailable: tab.unavailable, visit: tab.visit ?? 0 };
     });
     entries.sort((a, b) => b.visit - a.visit || b.index - a.index);
-    const previous = activeId ? entries.findIndex(entry => entry.id !== activeId && !entry.unavailable) : -1;
-    if (previous > 0) entries.unshift(...entries.splice(previous, 1));
-    return { entries, counts, previous: previous < 0 ? undefined : entries[0] };
+    const previous = activeId ? entries.find(entry => entry.id !== activeId && !entry.unavailable) : undefined;
+    return { entries, counts, previous };
   }, [tabs, activeId, t]);
 
   const { previous } = recent;
   const needle = normalizeProjectName(query);
-  const matches = useMemo(() => !needle ? recent.entries : recent.entries
-    .filter(entry => matchesProjectName(entry.name, needle))
-    .sort((a, b) => Number(b.text === needle) - Number(a.text === needle)), [recent, needle]);
+  const matches = useMemo(() => {
+    if (needle) return recent.entries.filter(entry => matchesProjectName(entry.name, needle));
+    return previous ? [previous, ...recent.entries.filter(entry => entry !== previous)] : recent.entries;
+  }, [recent, needle, previous]);
   const selected = matches[highlight] ?? matches[0];
 
   useLayoutEffect(() => {
