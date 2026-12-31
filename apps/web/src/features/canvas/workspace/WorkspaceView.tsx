@@ -649,7 +649,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
     }).catch(error => notify(errorMessage(error)));
   };
 
-  const leaveWorkspace = async (apply: () => Promise<boolean>) => {
+  const leaveWorkspace = async (apply: () => Promise<boolean>, samePage = false) => {
     if (switchPending.current) {
       throw new Error(t("canvas.workspace.error.switchSaveFailed"));
     }
@@ -659,7 +659,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
     source.pauseDisplayReads();
     let leaving = false;
     try {
-      await saveBeforeNavigation(rt);
+      await saveBeforeNavigation(rt, samePage);
       leaving = await apply();
     } finally {
       if (!leaving) {
@@ -681,7 +681,7 @@ export function WorkspaceView({ rt, editingState, editSession, enterCanvas }: {
         tabs.onHome();
       }
       return true;
-    }).catch(error => notify(errorMessage(error)));
+    }, !window.opendirectorDesktop).catch(error => notify(errorMessage(error)));
   };
 
   const pendingBlank = useRef<string | null>(null);

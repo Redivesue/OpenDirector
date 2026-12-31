@@ -16,6 +16,8 @@ The web app keeps **Home** pinned in the top bar. Select a project to open a tab
 
 If a project is temporarily unavailable, its tab keeps its place and shows a retry icon. Select the tab to try opening it again. If a new blank project fails to open, retry from the same workspace using either the top bar or the project menu.
 
+If another window is editing a project and you see a conflict in read-only preview, you can switch projects or return Home while the local backup is intact. Reopen the project in the same browser tab and choose **Edit in this window** to compare the versions and decide which changes to keep.
+
 With two or more projects open, select **Search tabs** in the top bar. Search by title, episode number or several words separated by spaces. The list prioritizes recent projects while the tabs stay in place. Select **Back to** and the displayed project name to return to the previous project. Select it again to alternate between the two. Accepted image and video jobs continue while you work in another project. Return to see progress and results.
 
 In the editor, **Switch project** accepts the same names and codes. Only automatic names change with the interface language. A name you enter stays as written.

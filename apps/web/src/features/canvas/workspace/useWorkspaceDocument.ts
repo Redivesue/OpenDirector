@@ -423,7 +423,7 @@ export function useWorkspaceDocument(rt: WorkspaceRuntime, readOnly: boolean) {
       let opening = false;
       // The workspace is inert until saving and loading finish, so later edits cannot be lost.
       try {
-        await saveBeforeNavigation(rt);
+        await saveBeforeNavigation(rt, true);
         opening = true;
         openDocument(await read(), fit);
         installed = true;

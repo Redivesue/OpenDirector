@@ -1,4 +1,4 @@
-import { useOpenTabs } from "./projectSession";
+import { replaceProjectLocation, useOpenTabs } from "./projectSession";
 import { useTabCatalog } from "./useTabCatalog";
 import { useRef, useState } from "react";
 import { errorMessage } from "../../backend/api";
@@ -104,7 +104,7 @@ export default function Home({ onEnter }: { onEnter: (entry: HomeEntry) => void 
         window.history.replaceState({ ...window.history.state, homeCreation: action }, "");
       }
       const document = await openFromHome(action, idea, t);
-      window.history.replaceState(null, "", workspaceProjectPath(id));
+      replaceProjectLocation(workspaceProjectPath(id));
       if (usesIdea) changeIdea("");
       primeInitialWorkspace(document);
       onEnter(kind);

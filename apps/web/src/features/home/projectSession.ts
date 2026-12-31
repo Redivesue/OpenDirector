@@ -4,6 +4,12 @@ import type { LibraryView } from "./ProjectLibrary";
 export type ProjectTab = { id: string; name: string; defaultNameIndex?: number | null; visit?: number; unavailable?: boolean };
 const key = "opendirector.web.tabs.v1";
 
+export function replaceProjectLocation(path: string) {
+  const state = { ...window.history.state };
+  delete state.homeCreation;
+  window.history.replaceState(state, "", path);
+}
+
 function readTabs(): ProjectTab[] {
   if (window.opendirectorDesktop) return [];
   try {

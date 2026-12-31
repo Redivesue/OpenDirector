@@ -884,6 +884,57 @@ test("navigation protects unfinished edits, failed saves and lost leases while p
   await saveBeforeNavigation(rt);
 });
 
+test("only an unchanged preview restored from the same backup can leave a canvas conflict", async (t) => {
+  const id = crypto.randomUUID();
+  const node = createNode("text");
+  const version = (title: string) => ({
+    ...document(id), nodes: [{ ...node, data: { ...node.data, title } }],
+  });
+  const base = version("Original"), server = version("New owner");
+  installEditingState(id, { mode: "preview" });
+  const rt = runtimeFor(id, server, { persist: () => assert.fail("unexpected write") });
+  const blocked = () => assert.rejects(saveBeforeNavigation(rt, true), /switchSaveFailed/);
+  t.after(() => {
+    setPendingRebase(null);
+    clearCanvasDraft(id);
+  });
+  assert.ok(writeCanvasDraft(id, version("Local"), base));
+  const recovered = readCanvasDraft(server)!;
+  assert.equal(recovered.conflicts.length, 1);
+  rt.historyRef.current.present = recovered.merged;
+  setPendingRebase({ projectId: id, rebased: { ...recovered, backupMatches: undefined } });
+  await blocked();
+  setPendingRebase({ projectId: id, rebased: recovered });
+  await saveBeforeNavigation(rt, true);
+  await assert.rejects(saveBeforeNavigation(rt), /switchSaveFailed/);
+  rt.saveQueue.current.busy = true;
+  await blocked();
+  rt.saveQueue.current.busy = false;
+  rt.historyRef.current.present = version("Unbacked");
+  await blocked();
+  rt.historyRef.current.present = recovered.merged;
+  const storage = t.mock.method(sessionStorage, "getItem", () => { throw new Error("storage blocked"); });
+  await blocked();
+  storage.mock.restore();
+  assert.ok(writeCanvasDraft(id, version("Replacement"), base));
+  await blocked();
+  clearCanvasDraft(id);
+  await blocked();
+});
+
+test("losing editing access does not allow leaving with unprotected canvas edits", async () => {
+  const id = crypto.randomUUID();
+  const base = document(id);
+  const edited = { ...base, nodes: [createNode("text")] };
+  workspaceProjection(id).baseline = base;
+  installEditingState(id, { mode: "preview" });
+  const rt = runtimeFor(id, edited, { persist: () => assert.fail("unexpected write") });
+  await assert.rejects(saveBeforeNavigation(rt, true), /switchSaveFailed/);
+  assert.ok(writeCanvasDraft(id, edited, base));
+  await saveBeforeNavigation(rt, true);
+  clearCanvasDraft(id);
+});
+
 test("finishing one pending input cannot release another save or the assistant", async () => {
   const { watchPendingInput, hasPendingInput } = await import("../../../apps/web/src/backend/editSession.ts");
   const id = crypto.randomUUID();
