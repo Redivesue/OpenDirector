@@ -3069,6 +3069,54 @@ def test_submit_keeps_the_origin_version_check_for_other_node_changes(project, c
     assert store.snapshot(pid) == before
 
 
+def test_submit_rejects_a_moved_origin_in_a_locked_group(project):
+    store, pid, session = project
+    runner, config = runtime(project, Provider())
+    item, spec = generation_node(project, config)
+    command = submission(pid, item, spec)
+    group = uuid4()
+    assert send(store, pid, 'canvas.show', session=session, item=dict(id=group, projectId=pid, kind='group',
+        title='Group', width=800, height=600, binding=dict(role='container'))).status == 'applied'
+    change_node(project, item, 'canvas.update', itemId=item.id, parentId=group, preserveCanvasPosition=True)
+    move_node(project, item)
+    container = next(i for i in store.snapshot(pid).canvasItems if i.id == group)
+    change_node(project, container, 'canvas.update', itemId=group, locked=True)
+    before = store.snapshot(pid)
+    receipt = runner.prepare(command, session=session)
+    assert receipt.status == 'rejected'
+    assert (receipt.issues[0].code, receipt.issues[0].objectId) == ('role_restricted', item.id)
+    assert store.snapshot(pid) == before
+
+
+@pytest.mark.anyio
+async def test_submit_rejects_another_selected_result_after_the_node_moved(project):
+    store, pid, session = project
+    provider = Provider()
+    provider.finish.set()
+    runner, config = runtime(project, provider)
+    item, spec = generation_node(project, config)
+    try:
+        for _ in range(2):
+            current = next(s for s in store.snapshot(pid).generationSpecs if s.id == spec.id)
+            receipt = await runner.execute(submission(pid, canvas_node(store, pid, item), current), session=session)
+            assert receipt.status == 'accepted', receipt.issues
+            await asyncio.wait_for(runner.wait_for_job(pid, receipt.jobIds[0]), 5)
+        snapshot = store.snapshot(pid)
+        current = next(s for s in snapshot.generationSpecs if s.id == spec.id)
+        command = submission(pid, canvas_node(store, pid, item), current)
+        move_node(project, item)
+        other = next(r for r in snapshot.results if r.id != current.currentResultId)
+        assert send(store, pid, 'result.select', session=session, versions=[ver('generation_spec', current)],
+                    specId=spec.id, resultId=other.id).status == 'applied'
+        before = store.snapshot(pid)
+        receipt = runner.prepare(command, session=session)
+        assert receipt.status == 'rejected'
+        assert (receipt.issues[0].code, receipt.issues[0].objectId) == ('revision_conflict', spec.id)
+        assert store.snapshot(pid) == before
+    finally:
+        await runner.close()
+
+
 def test_submit_promotes_a_moved_draft_with_its_current_version(project):
     store, pid, session = project
     runner, config = runtime(project, Provider())
